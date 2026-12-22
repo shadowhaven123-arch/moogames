@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 40f19026111a9bf4cbacd6d24c517481, type: 3}
+  m_Name: TakedownTuning
+  m_EditorClassIdentifier: Slamway.Runtime::Slamway.TakedownTuning
+  slamSpeed: 1.6
+  shoveBase: 4.5
+  shovePerSpeed: 0.9
+  shoveMax: 13
+  staggerSeconds: 0.75
+  slamBoost: 6
+  creditSeconds: 2.5
+  wallSpeed: 4.5
+  trafficSpeed: 8
+  soloWallSpeed: 32
+  soloTrafficSpeed: 70
+  crushingSlam: 26
+  wreckSeconds: 3.5
+  ghostSeconds: 1.5
+  slowMotion: 0.25
+  shotSeconds: 1.3
+  handBackSeconds: 0.5
+  shotCooldown: 5
+  barGrowth: 0.25
+  biggestBar: 2

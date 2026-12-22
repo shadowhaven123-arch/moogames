@@ -1,0 +1,17 @@
+# Made by Unity or by the build, never stored
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Ll]ogs/
+[Uu]serSettings/
+[Bb]uilds/
+Backups/
+TestOutput/
+*.csproj
+*.sln
+*.slnx
+__pycache__/
+# Slamway's maps, rebuilt by Slamway > Build All Maps
+/Slamway/Assets/Scenes/*
+/Slamway/Assets/Art/Generated/*
+/Slamway/Tools/Previews/

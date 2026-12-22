@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9131410b04f238f46ad442587a53d7fe, type: 3}
+  m_Name: CrashTuning
+  m_EditorClassIdentifier: Slamway.Runtime::Slamway.CrashTuning
+  wallSpeed: 42
+  shovedWallSpeed: 20
+  pillarSpeed: 20
+  driftForgiveness: 1.8
+  safeSeconds: 2.5
+  impactSeconds: 0.4
+  impactSlowMotion: 0.12
+  steerSeconds: 2
+  steerSlowMotion: 0.45
+  skipAfter: 0.5
+  steerSideways: 48
+  steerAlong: 30
+  magnet: 22
+  magnetRange: 28
+  float01: 0.55
+  respawnSpeed: 0
+  boostKept: 0.5
+  firstHitParts: 3
+  nextPartSpeed: 6
+  partSpeed: 7
+  glassShards: 70

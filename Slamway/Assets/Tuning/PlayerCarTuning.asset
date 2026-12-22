@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0df847290a1ccac42839d34f90e4f2d1, type: 3}
+  m_Name: PlayerCarTuning
+  m_EditorClassIdentifier: Slamway.Runtime::Slamway.CarTuning
+  topSpeed: 75
+  launchAcceleration: 19
+  powerCurve: 1.8
+  brakeDeceleration: 34
+  coastDeceleration: 2.5
+  reverseSpeed: 14
+  reverseAcceleration: 12
+  steerSpeed: 4.8
+  steerReturnSpeed: 7.5
+  minTurnRadius: 7
+  maxTurnRate: 1.5
+  cornerAcceleration: 29
+  grip: 7
+  maxGripAcceleration: 60
+  slipCorrection: 4.5
+  yawResponse: 14
+  maxYawRate: 3.2
+  spinRecoveryRate: 3.5
+  driftMinSpeed: 18
+  driftMinSteer: 0.25
+  driftTapWindow: 0.25
+  driftReleaseTime: 0.32
+  driftLiftTime: 0.7
+  gripReturnTime: 0.24
+  driftAngleIn: 40
+  driftAngleNeutral: 24
+  driftAngleOut: 8
+  driftCornerIn: 62
+  driftCornerNeutral: 34
+  driftCornerOut: -10
+  driftMaxTurnRate: 1.7
+  driftAngleSpeed: 420
+  driftSteerSpeed: 22
+  driftTurnResponse: 30
+  driftSlipCorrection: 12
+  driftYawResponse: 26
+  driftMaxYawRate: 5
+  driftDrag: 0.8
+  suspensionLength: 0.4
+  wheelRadius: 0.36
+  springStrength: 62000
+  springDamping: 5200
+  extraGravity: 8
+  downforce: 6
+  airLevelling: 14
+  airLevellingDamping: 5
+  airYawRate: 0.5
+  wallAlign: 7

@@ -1,0 +1,2 @@
+{ "name": "Slamway.Runtime", "rootNamespace": "Slamway",
+  "references": ["Unity.InputSystem", "Unity.Cinemachine", "UnityEngine.UI", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"], "autoReferenced": true }

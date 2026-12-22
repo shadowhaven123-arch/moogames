@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5b4f063f8736fc04d999ebc16d1e3ba1, type: 3}
+  m_Name: TrafficTuning
+  m_EditorClassIdentifier: Slamway.Runtime::Slamway.TrafficTuning
+  sameWaySpeed: 27
+  oncomingSpeed: 24
+  minGap: 170
+  maxGap: 420
+  maxAbreast: 1
+  openLaneDistance: 50
+  ahead: 620
+  behind: 110
+  clearAhead: 110
+  braking: 14
+  acceleration: 5
+  knockSpeed: 1.5
+  wreckSeconds: 7
+  nearMissGap: 1.1
+  nearMissSpeed: 14
+  chainSeconds: 3.5

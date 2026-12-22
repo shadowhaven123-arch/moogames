@@ -1,0 +1,3 @@
+{ "name": "Slamway.Editor", "rootNamespace": "Slamway.EditorTools", "includePlatforms": ["Editor"],
+  "references": ["Slamway.Runtime", "Unity.InputSystem", "Unity.Cinemachine", "UnityEngine.UI",
+    "Unity.RenderPipelines.Universal.Runtime", "Unity.RenderPipelines.Core.Runtime"] }

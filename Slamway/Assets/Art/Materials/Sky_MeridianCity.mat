@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Sky_MeridianCity
+  m_Shader: {fileID: 4800000, guid: acfc2aaf818244c4ab0455ea9c6aa827, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _Noise:
+        m_Texture: {fileID: 2800000, guid: 4c6f5c6b821c7b944a654b81d477ada6, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Clouds: 0.42
+    - _Drift: 0.0012
+    - _Stars: 0
+    - _SunSize: 0.009
+    m_Colors:
+    - _CloudLight: {r: 1, g: 1, b: 1, a: 1}
+    - _CloudShade: {r: 0.5568628, g: 0.6, b: 0.65882355, a: 1}
+    - _Horizon: {r: 0.7058823, g: 0.7764706, b: 0.83137256, a: 1}
+    - _SunColor: {r: 14, g: 13.231372, b: 12.078431, a: 14}
+    - _SunDirection: {r: -0.28903556, g: 0.7880107, b: 0.5435968, a: 0}
+    - _Zenith: {r: 0.18431368, g: 0.3843137, b: 0.65882355, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

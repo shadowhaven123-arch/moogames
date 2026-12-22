@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9024b39e463c1014ab9e91d071d9bc83, type: 3}
+  m_Name: RivalTuning
+  m_EditorClassIdentifier: Slamway.Runtime::Slamway.RivalTuning
+  packSpots:
+  - 70
+  - 35
+  - 12
+  - -15
+  - -45
+  easePerLap: 22
+  catchUp: 0.0028
+  slowest: 0.64
+  fastest: 1.16
+  lookAhead: 170
+  laneChangeCost: 7
+  oncomingCost: 70
+  attackRange: 22
+  aggression: 0.1
+  grudgeAggression: 0.18
+  attackSeconds: 2.4
+  restSeconds: 4
+  grudgeForSlam: 1
+  grudgeForTakedown: 4
+  grudgeFade: 14
+  huntAt: 3

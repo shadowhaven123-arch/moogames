@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f62ada3dc031134ba5ebc671a1291ac, type: 3}
+  m_Name: BoostTuning
+  m_EditorClassIdentifier: Slamway.Runtime::Slamway.BoostTuning
+  capacity: 100
+  startAmount: 40
+  burnRate: 26
+  minimumToStart: 10
+  nearMiss: 9
+  perChainLink: 3
+  maxChainBonus: 15
+  headOnBonus: 5
+  oncoming: 12
+  oncomingFull: 20
+  oncomingRamp: 3.5
+  oncomingGrace: 0.5
+  drift: 9
+  airtime: 22
+  minimumSpeed: 30
+  oncomingDepth: 0.8
+  minimumAirtime: 0.15
