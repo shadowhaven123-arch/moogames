@@ -3,10 +3,11 @@
 # and the game plays its own built-in soundtrack without them. DJ voice clips are included.
 set -e
 cd "$(dirname "$0")/../.."
-OUT=Builds/Testers; NAME=Slamway-Test-$(date +%Y-%m-%d)
-rm -rf "$OUT/$NAME" "$OUT/$NAME.zip"
+OUT=Builds/Testers; NAME=Slamway
+rm -rf "$OUT/$NAME" "$OUT/Slamway-Windows.zip"
 mkdir -p "$OUT/$NAME/Music/Menu"
 (cd Builds/Windows && tar cf - --exclude='./Music' --exclude='*DontShipItWithYourGame' --exclude='*DoNotShip' --exclude='*.pdb' --exclude='*.log' .) | tar xf - -C "$OUT/$NAME"
+"/c/Program Files/Blender Foundation/Blender 5.3/5.3/python/bin/python.exe" Tools/Release/hide_paths.py "$OUT/$NAME"
 cp "Builds/Windows/Music/READ ME.txt" "$OUT/$NAME/Music/"
 cat > "$OUT/$NAME/READ ME FIRST.txt" <<'T'
 SLAMWAY - TEST BUILD
@@ -34,6 +35,6 @@ Name them "Artist - Song.mp3" to see both on screen. Songs in Music\Menu only
 play in the menu. Empty the folder to get the built-in soundtrack back.
 T
 sed -i 's/$/\r/' "$OUT/$NAME/READ ME FIRST.txt"
-(cd "$OUT" && /c/Windows/System32/tar.exe -a -cf "$NAME.zip" "$NAME")
+(cd "$OUT" && /c/Windows/System32/tar.exe -a -cf Slamway-Windows.zip "$NAME")
 rm -rf "$OUT/$NAME"
 ls -la "$OUT"

@@ -5,6 +5,10 @@ A crash-heavy arcade racer for Windows, made in Unity 6 (6000.7.1f1). Drift, dod
 - **Race:** three laps against five rivals.
 - **Road Rage:** no laps. Take down as many rivals as you can before your fifth crash.
 
+## Play it
+
+**[Download Slamway for Windows](https://github.com/shadowhaven123-arch/moogames/releases/download/slamway/Slamway-Windows.zip)** (about 285 MB). Unzip the whole folder and run `Slamway.exe`. Windows may warn that it doesn't know the publisher: choose **More info**, then **Run anyway**.
+
 ## Opening the project
 
 1. Open this folder in Unity 6000.7.1f1.
