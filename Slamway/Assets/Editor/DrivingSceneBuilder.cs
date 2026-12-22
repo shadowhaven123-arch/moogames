@@ -130,6 +130,9 @@ namespace Slamway.EditorTools
             PlayerSettings.productName = "Slamway";
             PlayerSettings.companyName = "Slamway";
             PlayerSettings.runInBackground = true;
+            PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+            PlayerSettings.defaultIsNativeResolution = true;
+            PlayerSettings.allowFullscreenSwitch = true;
             PlayerSettings.colorSpace = ColorSpace.Linear;
             LightBuilder.SetUpPipeline();
         }

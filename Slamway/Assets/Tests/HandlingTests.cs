@@ -129,6 +129,52 @@ namespace Slamway.Tests
             Assert.Less(Mathf.Abs(car.SlipAngle), 6f);
         }
 
+        /// <summary>Normal steering, against how it was when players called it stiff.</summary>
+        [UnityTest]
+        public IEnumerator SteeringAnswersQuickly()
+        {
+            CarTuning t = car.Tuning;
+            float[] now = { t.steerSpeed, t.steerReturnSpeed, t.maxTurnRate, t.cornerAcceleration, t.yawResponse };
+            void Use(float[] v) { t.steerSpeed = v[0]; t.steerReturnSpeed = v[1]; t.maxTurnRate = v[2]; t.cornerAcceleration = v[3]; t.yawResponse = v[4]; }
+            var lane = new float[2];
+            try
+            {
+                for (int k = 0; k < 2; k++)
+                {
+                    Use(k == 0 ? new[] { 4.8f, 7.5f, 1.5f, 29f, 14f } : now);
+                    foreach (float speed in new[] { 25f, 60f })
+                    {
+                        Place(60f, -9f, speed);
+                        int walls = wallHits;
+                        input.throttle = .6f; input.steer = 0f;
+                        yield return Run(.3f);
+                        Vector3 from = car.transform.position, ahead = car.transform.forward, right = car.transform.right;
+                        float start = Time.time, nose = -1f, across = -1f, slip = 0f;
+                        input.steer = 1f;
+                        while (Time.time - start < 1.5f && across < 0f)
+                        {
+                            yield return null;
+                            if (nose < 0f && Vector3.Angle(ahead, car.transform.forward) > 3f) nose = Time.time - start;
+                            if (Vector3.Dot(car.transform.position - from, right) > 3.75f) across = Time.time - start;
+                            slip = Mathf.Max(slip, Mathf.Abs(car.SlipAngle));
+                        }
+                        // Let go: how much further does it turn before running straight?
+                        Vector3 let = car.transform.forward;
+                        input.steer = 0f;
+                        yield return Run(.3f);
+                        Assert.AreEqual(walls, wallHits, "still on open road");
+                        float over = Vector3.Angle(let, car.transform.forward), left = Mathf.Abs(car.Body.angularVelocity.y);
+                        Report($"steering {(k == 0 ? "before" : "now")} at {speed * 2.237f:F0} mph: nose moves in {nose:F2} s, one lane over in {across:F2} s, turns {over:F1} deg more after letting go, slip {slip:F1}, still turning {left:F2}");
+                        Assert.Less(slip, 10f);
+                        Assert.Less(left, .1f, "settles");
+                        if (speed > 50f) lane[k] = across;
+                    }
+                }
+            }
+            finally { Use(now); }
+            Assert.Less(lane[1], lane[0] - .05f);
+        }
+
         [UnityTest]
         public IEnumerator DriftAnswersQuickly()
         {

@@ -71,15 +71,15 @@ namespace Slamway
                 WreckCause.Wreckage => "HIT BY YOUR WRECK",
                 _ => "INTO THE WALL"
             };
-            if (cause == WreckCause.Wreckage) { Show("LAST LAUGH!", victim.DriverName + "  " + how, takedown, 2f); return; }
-            Show(revenge ? "PAYBACK!" : "TAKEDOWN!", victim.DriverName + "  " + how, revenge ? payback : takedown, 2f);
+            if (cause == WreckCause.Wreckage) { Show("LAST LAUGH!", how, takedown, 2f); return; }
+            Show(revenge ? "PAYBACK!" : "TAKEDOWN!", how, revenge ? payback : takedown, 2f);
         }
 
         void OnCrash(WreckCause cause) { if (race.State != RaceState.Finished) Show("WRECKED!", !race.RoadRage ? "STEER INTO A RIVAL" : race.CrashesLeft == 0 ? "LAST CHANCE  STEER INTO A RIVAL" : race.CrashesLeft == 1 ? "1 CRASH LEFT" : race.CrashesLeft + " CRASHES LEFT", payback, 1.5f); }
         void OnReturn() { if (big.text == "WRECKED!") age = life; }
 
-        void OnSlam(Racer victim, float speed) { if (age > life * 0.6f) Show("SLAM!", victim.DriverName, slam, 0.7f); }
-        void OnSlammedBy(Racer hitter, float speed) { if (age > life * 0.6f) Show("", hitter.DriverName + " HIT YOU!", payback, 1.2f); }
+        void OnSlam(Racer victim, float speed) { if (age > life * 0.6f) Show("SLAM!", "", slam, 0.7f); }
+        void OnSlammedBy(Racer hitter, float speed) { if (age > life * 0.6f) Show("", "A RIVAL HIT YOU!", payback, 1.2f); }
 
         void OnFinish(int place)
         {

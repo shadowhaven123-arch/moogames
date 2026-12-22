@@ -195,14 +195,18 @@ namespace Slamway.EditorTools
             var tagHolder = new GameObject("RivalTags", typeof(RectTransform)).transform;
             tagHolder.SetParent(root, false);
             tagHolder.SetAsFirstSibling();
-            var tags = new Text[Rivals.Length];
-            for (int i = 0; i < tags.Length; i++)
-                tags[i] = DrivingSceneBuilder.Label("Tag" + i, tagHolder, "", 34, Color.white, TextAnchor.LowerCenter, middle, Vector2.zero, new Vector2(400, 50));
-            var names = root.gameObject.AddComponent<RivalTags>();
-            Wiring.Set(names, "race", race);
-            Wiring.Set(names, "takedowns", takedowns);
-            Wiring.Set(names, "canvas", canvas);
-            Wiring.Set(names, "tags", tags);
+            var marks = new Image[Rivals.Length];
+            for (int i = 0; i < marks.Length; i++)
+            {
+                marks[i] = UiArt.Picture("Mark" + i, tagHolder, "RivalMark", middle, Vector2.zero, new Vector2(36, 30));
+                marks[i].rectTransform.pivot = new Vector2(.5f, 0f);
+                marks[i].enabled = false;
+            }
+            var tags = root.gameObject.AddComponent<RivalTags>();
+            Wiring.Set(tags, "race", race);
+            Wiring.Set(tags, "takedowns", takedowns);
+            Wiring.Set(tags, "canvas", canvas);
+            Wiring.Set(tags, "marks", marks);
 
             var topLeft = new Vector2(0, 1);
             UiArt.Picture("PositionBack", root, "PositionBadge", topLeft, new Vector2(40, -28), new Vector2(310, 150));

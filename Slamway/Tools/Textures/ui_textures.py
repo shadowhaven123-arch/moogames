@@ -278,7 +278,17 @@ def icons():
     b.save("PadDpad", WHITE)
 
 
-JOBS = {"Logo": logo, "Panels": panels, "Boost": boost, "Dial": dial, "Burst": burst, "Badge": badge, "Icons": icons}
+
+def marker():
+    """Points down at a rival. Small and plain, so the road stays visible."""
+    b = Art(36, 30)
+    d = polygon([[(5, 26), (18, 5), (31, 26)]], b.x, b.y)
+    b.shape(d - 2.5, INK)
+    b.shape(d, hexa("2f8dff"))
+    b.save("RivalMark", hexa("2f8dff"))
+
+
+JOBS = {"Marker": marker, "Logo": logo, "Panels": panels, "Boost": boost, "Dial": dial, "Burst": burst, "Badge": badge, "Icons": icons}
 
 if __name__ == "__main__":
     args = sys.argv[1:]

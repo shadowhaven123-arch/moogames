@@ -26,14 +26,14 @@ namespace Slamway
 
         [Header("Steering")]
         [Tooltip("How fast steering moves toward the input, per second.")]
-        public float steerSpeed = 4.8f;
-        public float steerReturnSpeed = 7.5f;
+        public float steerSpeed = 8f;
+        public float steerReturnSpeed = 12f;
         [Tooltip("Tightest circle at parking speed, metres.")]
         public float minTurnRadius = 7f;
         [Tooltip("Most the car can turn at low speed, radians per second.")]
-        public float maxTurnRate = 1.5f;
+        public float maxTurnRate = 1.7f;
         [Tooltip("Cornering force without drifting, m/s^2. Higher means tighter fast corners.")]
-        public float cornerAcceleration = 29f;
+        public float cornerAcceleration = 35f;
 
         [Header("Grip and stability")]
         [Tooltip("How fast sideways sliding is removed, per second.")]
@@ -42,7 +42,7 @@ namespace Slamway
         public float maxGripAcceleration = 60f;
         [Tooltip("How hard the nose is pulled to its target angle.")]
         public float slipCorrection = 4.5f;
-        public float yawResponse = 14f;
+        public float yawResponse = 20f;
         public float maxYawRate = 3.2f;
         [Tooltip("How fast the car swings round when knocked backwards, radians per second.")]
         public float spinRecoveryRate = 3.5f;

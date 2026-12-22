@@ -8,8 +8,9 @@ bash Tools/Release/make_tester_build.sh
 ZIP=$PWD/Builds/Testers/Slamway-Windows.zip
 UP=$HOME/moogames-upload
 [ ! -e "$UP" ] || [ -f "$UP/.slamway-upload" ] || { echo "$UP is in use"; exit 1; }
-rm -rf "$UP"; git init -q -b upload-slamway "$UP"; cd "$UP"
-git remote add origin "$(git -C "$HOME/moogames" remote get-url origin)"
+# The folder is reused, so only the pieces from last time are replaced.
+git init -q -b upload-slamway "$UP"; cd "$UP"; rm -f part-*
+git config remote.origin.url "$(git -C "$HOME/moogames" remote get-url origin)"
 git config user.name "$(git -C "$HOME/moogames" config user.name)"; git config user.email "$(git -C "$HOME/moogames" config user.email)"
 git config core.autocrlf false
 git config remote.origin.fetch +refs/heads/upload-slamway:refs/remotes/origin/upload-slamway # not the whole project
@@ -48,5 +49,9 @@ jobs:
       - run: gh release create slamway Slamway-Windows.zip --target main --title "Slamway for Windows ($(date +%Y-%m-%d))" --notes-file notes.md
       - run: gh api -X DELETE "repos/$GH_REPO/git/refs/heads/upload-slamway"
 W
-git add -A; git commit -q -m "Slamway download" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+git add -A; AMEND=; ! git rev-parse -q --verify HEAD > /dev/null || AMEND=--amend
+git commit -q $AMEND -m "Slamway download" -m "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>"
+# Forget last time's pieces, and that the branch was ever on GitHub: the job there deletes it.
+git update-ref -d refs/remotes/origin/upload-slamway; git config --unset branch.upload-slamway.merge || true; git config --unset branch.upload-slamway.remote || true
+git reflog expire --expire=now --all; git gc -q --prune=now
 ls -la; cat sum.txt

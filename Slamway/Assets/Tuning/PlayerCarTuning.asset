@@ -19,15 +19,15 @@ MonoBehaviour:
   coastDeceleration: 2.5
   reverseSpeed: 14
   reverseAcceleration: 12
-  steerSpeed: 4.8
-  steerReturnSpeed: 7.5
+  steerSpeed: 8
+  steerReturnSpeed: 12
   minTurnRadius: 7
-  maxTurnRate: 1.5
-  cornerAcceleration: 29
+  maxTurnRate: 1.7
+  cornerAcceleration: 35
   grip: 7
   maxGripAcceleration: 60
   slipCorrection: 4.5
-  yawResponse: 14
+  yawResponse: 20
   maxYawRate: 3.2
   spinRecoveryRate: 3.5
   driftMinSpeed: 18
