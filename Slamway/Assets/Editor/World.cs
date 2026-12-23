@@ -197,10 +197,20 @@ namespace Slamway.EditorTools
             }
             float result = open;
             // Keep the land just under anything built on it.
-            if (Cut(near) && reach < 21f) result = Mathf.Min(result, Point(near).y - 1.6f);
+            if (Cut(near) && reach < 23f) result = Mathf.Min(result, Point(near).y - 1.6f);
             else if (reach < WallAt(near, side < 0f ? -1 : 1) + Furniture + 6f) result -= Raised(near) ? .12f : Map.City ? .45f : 1.5f;
             else result -= Map.City ? .14f : .3f;
+            if (!Raised(near) && reach < 23f) result = Mathf.Min(result, LowestNear(near) - .45f);
             return result;
+        }
+
+        /// <summary>Lowest the road gets within one square of land. A corner any higher would come up through a slope as a ramp.</summary>
+        float LowestNear(int i)
+        {
+            int reach = Mathf.CeilToInt(Cell * 1.5f / Step);
+            float low = Point(i).y;
+            for (int k = -reach; k <= reach; k++) low = Mathf.Min(low, Point(i + k).y);
+            return low;
         }
 
         /// <summary>Nearest road sample by plan distance, and metres right of it. Prefers street level where the route crosses itself.</summary>

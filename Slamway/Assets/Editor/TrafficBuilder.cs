@@ -112,7 +112,9 @@ namespace Slamway.EditorTools
             Wiring.Set(vehicle, "wheels", wheels.ToArray());
             var serialized = new SerializedObject(vehicle);
             serialized.FindProperty("wheelRadius").floatValue = kind.WheelRadius;
+            serialized.FindProperty("engineTone").floatValue = 1f + .09f * (System.Array.IndexOf(kind.Paints, paint) - (kind.Paints.Length - 1) / 2f);
             serialized.ApplyModifiedPropertiesWithoutUndo();
+            Wiring.Set(vehicle, "engine", PlayerCarBuilder.Clip("Engine" + kind.Name));
             Debug.Log($"[Slamway] {name}: scale 1, faces +Z, {triangles} triangles, collider {box.size}");
 
             float nose = bounds.max.z, tail = bounds.min.z, half = bounds.size.x * .5f - .3f, eye = kind.Name == "Sedan" ? .66f : kind.Name == "Truck" || kind.Name == "Bus" ? .8f : .85f;

@@ -13,24 +13,9 @@ MonoBehaviour:
   m_Name: RivalTuning
   m_EditorClassIdentifier: Slamway.Runtime::Slamway.RivalTuning
   packSpots:
-  - 70
-  - 35
-  - 12
-  - -15
-  - -45
+  - 42
+  - 24
+  - 8
+  - -8
+  - -22
   easePerLap: 22
-  catchUp: 0.0028
-  slowest: 0.64
-  fastest: 1.16
-  lookAhead: 170
-  laneChangeCost: 7
-  oncomingCost: 70
-  attackRange: 22
-  aggression: 0.1
-  grudgeAggression: 0.18
-  attackSeconds: 2.4
-  restSeconds: 4
-  grudgeForSlam: 1
-  grudgeForTakedown: 4
-  grudgeFade: 14
-  huntAt: 3

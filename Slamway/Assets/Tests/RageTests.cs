@@ -113,6 +113,58 @@ namespace Slamway.Tests
             if (Drawing) yield return HandlingTests.Shot("rage_results");
         }
 
+        /// <summary>Wrecked rivals, and ones left far behind, turn up ahead at speed, out of sight, and the player catches them.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator RivalsComeBackUpTheRoad([Values(3, 4, 5)] int seed)
+        {
+            Random.InitState(seed);
+            GameChoice.RoadRage = true;
+            yield return SceneManager.LoadSceneAsync(Map);
+            Time.captureDeltaTime = 1f / 50f;
+            var race = Object.FindAnyObjectByType<RaceManager>();
+            while (race.State == RaceState.Countdown) yield return null;
+            race.Player.CanWreck = false;
+            var takedowns = race.GetComponent<TakedownSystem>();
+            RoadDriver pilot = race.Player.GetComponents<RoadDriver>().First();
+            int handedBack = 0;
+            // After each takedown shot the game hands the wheel back to the player and switches this driver off.
+            void KeepDriving() { if (takedowns.CarDrivesItself || pilot.enabled && race.Player.Car.Input == pilot) return; handedBack++; pilot.enabled = true; race.Player.Car.Input = pilot; }
+            KeepDriving();
+            // An unwreckable car would push trucks along for ever.
+            Object.FindAnyObjectByType<TrafficManager>().Clear();
+            Object.FindAnyObjectByType<TrafficManager>().enabled = false;
+            yield return Run(5f);
+            Racer[] rivals = race.Racers.Where(r => !r.IsPlayer).ToArray();
+            for (int round = 0; round < 4; round++)
+            {
+                Racer who = rivals[round];
+                bool wreck = round % 2 == 0;
+                int before = who.CameBackAhead;
+                if (wreck) who.Wreck(race.Player, WreckCause.Wall);
+                else
+                {
+                    var track = Object.FindAnyObjectByType<TrackPath>();
+                    track.Sample(race.Player.Distance - 200f, 5.6f, out Vector3 p, out Quaternion q);
+                    who.Car.Teleport(p + Vector3.up * .1f, q, 30f);
+                }
+                float start = Time.time;
+                while (who.CameBackAhead == before && Time.time - start < 12f) { KeepDriving(); yield return null; }
+                yield return null;
+                float gone = Time.time - start, ahead = -who.GapTo(race.Player), speed = who.Car.Speed, mine = race.Player.Car.Speed;
+                Vector3 seen = Camera.main.WorldToScreenPoint(who.transform.position + Vector3.up);
+                bool visible = seen.z > 0f && seen.x > 0f && seen.x < Screen.width && !Physics.Linecast(Camera.main.transform.position, who.transform.position + Vector3.up, 1 << 7 | 1 << 6);
+                start = Time.time;
+                float log = 0f, chase = 0f; string trail = "";
+                while (Mathf.Abs(who.GapTo(race.Player)) > 20f && !who.IsWrecked && chase < 20f && Time.time - start < 60f) { KeepDriving(); if (race.Player.Car.Speed > 55f) chase += Time.deltaTime; if (Time.time - log > 2f) { log = Time.time; trail += $" {-who.GapTo(race.Player):F0}m {who.Car.Speed:F0}/{race.Player.Car.Speed:F0} x{who.Car.SpeedScale:F2}{(who.WaitingAhead ? "w" : "")}{(who.Car.Boosting ? "b" : "")}"; } yield return null; }
+                Debug.Log($"[Measure] rage comeback, {(wreck ? "wrecked" : "left behind")}: after {gone:F1} s, {ahead:F0} m ahead, {speed:F0} m/s against {mine:F0}, in plain view {visible}, met again after {Time.time - start:F1} s, wheel handed back {handedBack}, wrecked meanwhile {who.IsWrecked}:{trail}");
+                Assert.Greater(who.CameBackAhead, before);
+                Assert.That(ahead, Is.InRange(150f, 460f));
+                Assert.Greater(speed, 35f, "driving, not parked");
+                Assert.Less(chase, 20f, "never caught");
+                Assert.Less(Time.time - start, 60f, "never caught");
+            }
+        }
+
         [UnityTest]
         public IEnumerator MenuPicksTheMode()
         {

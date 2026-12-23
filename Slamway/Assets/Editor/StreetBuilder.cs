@@ -405,7 +405,7 @@ namespace Slamway.EditorTools
                 Sweep(concrete, i => w.Tunnel(i) != w.Tunnel(i + 1) || w.Tunnel(i) != w.Tunnel(i - 1) ? Face(side, V(13.02f, -.1f), V(13.1f, Lip(i) + 1f), V(13.5f, Lip(i) + 1f), V(13.5f, Lip(i))) : null);
                 Sweep(Surfaces.Tiles, i => w.Tunnel(i) ? Face(side, V(13.02f, -.1f), V(13.04f, .9f), V(13.1f, 4.9f), V(9.6f, TunnelCeiling)) : null);
                 Sweep(ink, i => w.Tunnel(i) ? Face(side, V(12.98f, .95f), V(12.98f, 1.2f)) : null);
-                Sweep(paving, i => w.Cut(i) || w.Cut(i - 1) || w.Cut(i + 1) ? Face(side, V(13.5f, Lip(i)), V(28.5f, Lip(i)), V(28.5f, Lip(i) - 1.5f)) : null);
+                Sweep(paving, i => w.Rise(i) < -.25f ? Face(side, V(13.5f, Lip(i)), V(28.5f, Lip(i)), V(28.5f, Lip(i) - 1.5f)) : null);
             }
             Sweep(dark, i => w.Tunnel(i) ? new[] { V(9.6f, TunnelCeiling), V(-9.6f, TunnelCeiling) } : null);
             Sweep(paving, i => w.Tunnel(i) ? new[] { V(-13.5f, Lip(i)), V(13.5f, Lip(i)) } : null);

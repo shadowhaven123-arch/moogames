@@ -34,6 +34,14 @@ namespace Slamway
         public float wreckSeconds = 3.5f;
         public float ghostSeconds = 1.5f;
 
+        [Header("Road Rage: back into the fight")]
+        [Tooltip("Wrecked or lost rivals come back this far ahead of the player, metres. The nearest spot out of sight is used.")]
+        public Vector2 rageAhead = new Vector2(220f, 340f);
+        [Tooltip("A rival this far behind, for this many seconds, counts as lost.")]
+        public float rageLostAt = 130f, rageLostSeconds = 1.5f;
+        [Tooltip("Their speed as they come back, as a share of the player's. Under 1, so the player runs them down.")]
+        public float rageReturnPace = 0.75f;
+
         [Header("Takedown shot")]
         [Range(0.05f, 1f)] public float slowMotion = 0.25f;
         [Tooltip("Real seconds spent watching the wreck.")]

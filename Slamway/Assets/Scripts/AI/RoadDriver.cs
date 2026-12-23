@@ -17,7 +17,7 @@ namespace Slamway
         // With one lane each way there is still room down the middle and along the kerb.
         static readonly float[] NarrowLines = { TrackPath.NarrowLane, 0f, 5.6f, -TrackPath.NarrowLane };
 
-        float steer, throttle, brake, tapCooldown, planTimer;
+        float steer, throttle, brake, tapCooldown, planTimer, jamTimer, backTimer;
         bool tap;
         float? formationSpeed;
 
@@ -35,6 +35,13 @@ namespace Slamway
         /// <summary>Lets a subclass aim somewhere else, such as at another car.</summary>
         protected virtual bool OverrideLine(ref float line) => false;
         protected virtual void Think(float dt) { }
+        /// <summary>Slips a subclass can make: not looking for a better lane, running wide, and braking for nothing.</summary>
+        protected virtual bool HoldLine => false;
+        protected virtual float LineError => 0f;
+        protected virtual float ForcedBrake => 0f;
+        protected virtual bool MayDrift => true;
+        /// <summary>Called as the car starts to reverse away from something. Anything still pushing it on has to stop.</summary>
+        protected virtual void Jammed() { }
 
         public override bool ConsumeBrakeTap() { bool t = tap; tap = false; return t; }
 
@@ -76,14 +83,41 @@ namespace Slamway
                 brake = Mathf.Clamp01((car.Speed - pace - 1.5f) * 0.3f);
                 return;
             }
+            if (BackingOut(dt)) return;
             Think(dt);
             float line = Line;
             bool attacking = OverrideLine(ref line);
-            if (!attacking && (planTimer -= dt) <= 0f) { planTimer = 0.12f; PickLane(); line = Line; }
+            if (!attacking && !HoldLine && (planTimer -= dt) <= 0f) { planTimer = 0.12f; PickLane(); line = Line; }
+            if (!attacking) line += LineError;
             // An attack may swing right through to the wall. Otherwise stay off the kerb.
             float edge = track.HalfWidthAt(Distance + 10f + car.Speed * 0.5f) + (attacking ? 1f : -1.4f);
             line = Mathf.Clamp(line, -edge, edge);
             Follow(line, dt);
+            if (ForcedBrake > 0f) { brake = ForcedBrake; throttle = 0f; tap = false; }
+        }
+
+        /// <summary>Nose against a wall, pushing gets nowhere: reverse, swinging the nose round to the road, then go again.</summary>
+        bool BackingOut(float dt)
+        {
+            if (backTimer <= 0f)
+            {
+                jamTimer = car.Speed < 2.5f && throttle > 0.5f ? jamTimer + dt : 0f;
+                if (jamTimer < 0.4f) return false;
+                jamTimer = 0f;
+                backTimer = 1.6f;
+                Jammed();
+            }
+            backTimer -= dt;
+            track.Sample(Distance, 0f, out _, out Quaternion road);
+            float turn = Vector3.SignedAngle(car.transform.forward, road * Vector3.forward, Vector3.up);
+            // Already pointing up the road means a pillar or a parked wreck: make room, and swing the nose to the open side.
+            if (Mathf.Abs(turn) < 25f && backTimer < 0.6f) backTimer = 0f;
+            float swing = Mathf.Abs(turn) < 25f ? (Offset >= 0f ? 1f : -1f) * (Mathf.Abs(Offset) > 8f ? -1f : 1f) : Mathf.Clamp(turn / 20f, -1f, 1f);
+            steer = -swing; // backwards, the wheel works the other way
+            throttle = 0f;
+            brake = 1f;
+            tap = false;
+            return true;
         }
 
         void PickLane()
@@ -169,7 +203,7 @@ namespace Slamway
                 return;
             }
             steer = Mathf.Clamp(needed / t.cornerAcceleration, -1f, 1f);
-            if (Mathf.Abs(needed) > t.cornerAcceleration * 1.02f && tapCooldown <= 0f && car.Speed > 40f) { tap = true; tapCooldown = 1f; }
+            if (Mathf.Abs(needed) > t.cornerAcceleration * 1.02f && tapCooldown <= 0f && car.Speed > 40f && MayDrift) { tap = true; tapCooldown = 1f; }
         }
     }
 }

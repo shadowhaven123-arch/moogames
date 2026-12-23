@@ -13,6 +13,9 @@ namespace Slamway
 
         [SerializeField] Transform[] wheels = new Transform[0];
         [SerializeField] float wheelRadius = 0.36f;
+        [SerializeField] AudioClip engine;
+        [Tooltip("Pitch of the engine, so two paint jobs of one model don't sound the same.")]
+        [SerializeField] float engineTone = 1f;
 
         Rigidbody body;
         BoxCollider box;
@@ -20,6 +23,8 @@ namespace Slamway
         Collider ghosted;
         float wheelTurn, laneCentre;
 
+        public AudioClip Engine => engine;
+        public float EngineTone => engineTone;
         public float Length => box.size.z;
         public float Width => box.size.x;
         public int PoolIndex { get; set; }

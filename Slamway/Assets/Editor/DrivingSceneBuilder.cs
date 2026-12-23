@@ -18,7 +18,7 @@ namespace Slamway.EditorTools
         /// <summary>Files in Assets/Audio.</summary>
         static readonly string[] RaceSongs = { "GuardrailKiss", "HubcapHalo", "BlackoutOverpass", "PassengerSideSummer" };
         public const string MenuSong = "NeonIdle";
-        const float MusicVolume = .7f;
+        const float MusicVolume = .5f;
         // ------------------------------------------------
 
         public static string ScenePath(MapDefinition map) => "Assets/Scenes/" + map.Scene + ".unity";
@@ -127,6 +127,9 @@ namespace Slamway.EditorTools
             time.ApplyModifiedPropertiesWithoutUndo();
             Time.fixedDeltaTime = 0.01f;
             Time.maximumDeltaTime = 0.1f;
+            var audio = new SerializedObject(AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/AudioManager.asset")[0]);
+            audio.FindProperty("m_RealVoiceCount").intValue = 64; // layered hits plus everyone's engine
+            audio.ApplyModifiedPropertiesWithoutUndo();
             PlayerSettings.productName = "Slamway";
             PlayerSettings.companyName = "Slamway";
             PlayerSettings.runInBackground = true;

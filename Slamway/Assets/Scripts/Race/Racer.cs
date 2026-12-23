@@ -28,10 +28,11 @@ namespace Slamway
         [SerializeField] PhysicsMaterial drivingSurface, wreckSurface;
 
         BoxCollider box;
+        RivalDriver mind;
         Vector3 boxSize, boxCentre, lastHit;
         float safeTimer;
         ImpactSparks sparks;
-        float lastDistance, wreckTimer, ghostTimer, sinceSlam = 10f, sinceHit = 100f, stuckTimer;
+        float lastDistance, wreckTimer, ghostTimer, sinceSlam = 10f, sinceHit = 100f, stuckTimer, lostTimer;
         float returnSpeed = 40f, launchSpeed, pillarSide;
         bool counting;
 
@@ -47,6 +48,9 @@ namespace Slamway
         /// <summary>Metres raced since the start line. Negative on the grid.</summary>
         public float Progress { get; private set; }
         public int Takedowns { get; private set; }
+        /// <summary>Times this car had to be put back because it was wedged.</summary>
+        public int TimesStuck { get; private set; }
+        bool BrakeChecking => mind && mind.BrakeChecking;
 
         /// <summary>Who hit this car, and how fast.</summary>
         public event Action<Racer, float> Slammed;
@@ -58,6 +62,7 @@ namespace Slamway
         {
             Car = GetComponent<CarController>();
             box = GetComponent<BoxCollider>();
+            TryGetComponent(out mind);
             boxSize = box.size;
             boxCentre = box.center;
             sparks = GetComponent<ImpactSparks>();
@@ -114,9 +119,16 @@ namespace Slamway
             bool overEdge = Mathf.Abs(Offset) > track.HalfWidth + 1f && Car.Body.position.y < centre.y - 1f;
             if (overEdge && canWreck) { Wreck(LastHitter, WreckCause.Ledge); return; }
 
+            if (WaitingAhead && -GapTo(race.Player) < 12f) WaitingAhead = false;
+            // In Road Rage a rival left behind, or gone too far ahead, is no use to anyone, so it turns up again ahead.
+            bool lost = race.RoadRage && !isPlayer && race.State == RaceState.Racing && !race.Player.IsWrecked
+                && (GapTo(race.Player) > tuning.rageLostAt || -GapTo(race.Player) > tuning.rageAhead.y + 160f);
+            lostTimer = lost ? lostTimer + dt : 0f;
+            if (lostTimer > tuning.rageLostSeconds) { Rejoin(); return; }
+
             // A rival wedged against something gives up and rejoins.
             stuckTimer = !isPlayer && !Car.Locked && Car.Speed < 4f ? stuckTimer + dt : 0f;
-            if (stuckTimer > 2.5f) Rejoin();
+            if (stuckTimer > 2.5f) { TimesStuck++; Rejoin(); }
         }
 
         void OnCollisionEnter(Collision collision)
@@ -187,7 +199,11 @@ namespace Slamway
             float theirs = Vector3.Dot(other.Car.TravelDirection * other.Car.Speed, normal);
             float mine = Vector3.Dot(Car.TravelDirection * Car.Speed, -normal);
             float closing = theirs + mine;
-            if (theirs <= mine + 0.3f) return; // this car did the hitting
+            // Running into someone who slammed the brakes on is their doing, not yours.
+            bool behind = Mathf.Abs(facing) <= 0.6f && GapTo(other) > 0f;
+            bool checkedBy = other.BrakeChecking && behind;
+            if (BrakeChecking && Mathf.Abs(facing) <= 0.6f && !behind) return;
+            if (!checkedBy && theirs <= mine + 0.3f) return; // this car did the hitting
             if (!fresh) { if (theirs > 0.5f && LastHitter == other) sinceHit = 0f; return; }
             if (closing < tuning.slamSpeed) return;
 
@@ -289,20 +305,49 @@ namespace Slamway
         /// <summary>Back on the road at speed, out of the player's sight if they are close by.</summary>
         void Rejoin()
         {
-            stuckTimer = 0f;
+            stuckTimer = lostTimer = 0f;
             float place = Distance;
-            if (!isPlayer)
+            bool rage = race.RoadRage && !isPlayer && race.State == RaceState.Racing;
+            if (rage) place = SpotAhead();
+            else if (!isPlayer)
             {
                 float fromPlayer = GapTo(race.Player);
                 if (Mathf.Abs(fromPlayer) < 90f) place = race.Player.Distance - 45f - UnityEngine.Random.Range(0f, 15f);
+                // Left for dead: back in the hunt, still behind and out of sight.
+                else if (fromPlayer > 0f) place = race.Player.Distance - 90f - UnityEngine.Random.Range(0f, 35f);
             }
             float lane = race.ClearLane(this, place);
             track.Sample(place, lane, out Vector3 position, out Quaternion rotation);
-            Car.Teleport(position + Vector3.up * 0.1f, rotation, isPlayer ? returnSpeed : Mathf.Max(45f, race.Player.Car.Speed * 0.95f));
+            Car.Teleport(position + Vector3.up * 0.1f, rotation, isPlayer ? returnSpeed : Mathf.Max(45f, race.Player.Car.Speed * (rage ? tuning.rageReturnPace : 0.95f)));
             Locate();
             ghostTimer = isPlayer ? crashTuning.safeSeconds : tuning.ghostSeconds; // the player pulls away from a standstill
             SetGhost(true);
         }
+
+        /// <summary>Up the road from the player, behind a bend or a building if there is one, and clear of the other rivals.</summary>
+        float SpotAhead()
+        {
+            Vector3 eye = Camera.main ? Camera.main.transform.position : race.Player.transform.position + Vector3.up * 2f;
+            float best = 0f, bestScore = float.MinValue;
+            for (float ahead = tuning.rageAhead.x; ahead <= tuning.rageAhead.y; ahead += 20f)
+            {
+                float place = race.Player.Distance + ahead;
+                track.Sample(place, 0f, out Vector3 at, out _);
+                bool hidden = Physics.Linecast(eye, at + Vector3.up * 1.2f, 1 << WallLayer | 1 << 6);
+                float score = (hidden ? 200f : 0f) + (hidden ? -ahead : ahead) * 0.2f + UnityEngine.Random.Range(0f, 12f);
+                foreach (Racer other in race.Racers)
+                    if (other != this && !other.isPlayer && !other.IsWrecked && Mathf.Abs(track.Gap(place, other.Distance)) < 45f) score -= 120f;
+                if (score > bestScore) { bestScore = score; best = place; }
+            }
+            CameBackAhead++;
+            WaitingAhead = true;
+            return best;
+        }
+
+        /// <summary>Times this car came back up the road, for Road Rage.</summary>
+        public int CameBackAhead { get; private set; }
+        /// <summary>Back up the road and easing off until the player has caught up.</summary>
+        public bool WaitingAhead { get; private set; }
 
         void Blink()
         {

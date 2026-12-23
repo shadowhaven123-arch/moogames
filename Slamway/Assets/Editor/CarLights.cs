@@ -55,6 +55,25 @@ namespace Slamway.EditorTools
             s.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        /// <summary>Bright flashes a rival uses as a warning, day and night.</summary>
+        public static void AddSignals(GameObject car, RivalDriver mind)
+        {
+            Material white = Palette.Additive("HeadFlash", new Color(5f, 5.2f, 5.6f, .9f), Palette.SoftPuff()), red = Palette.Additive("BrakeFlare", new Color(6f, .15f, .08f, .9f), Palette.SoftPuff());
+            var flashes = new List<Object>(); var brakes = new List<Object>();
+            foreach (float side in new[] { -1f, 1f })
+            {
+                flashes.Add(Glow(car.transform, "HeadFlash", new Vector3(side * .66f, .62f, 2.2f), 0f, 1.1f, white));
+                brakes.Add(Glow(car.transform, "BrakeFlare", new Vector3(side * .66f, .74f, -2.3f), 180f, .95f, red));
+            }
+            foreach (Object o in flashes) ((GameObject)o).SetActive(false);
+            foreach (Object o in brakes) ((GameObject)o).SetActive(false);
+            var signals = car.AddComponent<RivalSignals>();
+            Wiring.Set(signals, "mind", mind);
+            Wiring.Set(signals, "car", car.GetComponent<CarController>());
+            Wiring.Set(signals, "flashes", flashes.ToArray());
+            Wiring.Set(signals, "brakes", brakes.ToArray());
+        }
+
         static GameObject Glow(Transform car, string name, Vector3 at, float turn, float size, Material material)
         {
             // A quad faces -z, so half a turn points it forwards.

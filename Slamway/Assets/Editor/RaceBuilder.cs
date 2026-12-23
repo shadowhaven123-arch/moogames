@@ -10,15 +10,15 @@ namespace Slamway.EditorTools
     public static class RaceBuilder
     {
         // ------------------------------------------------ settings
-        // Model, name, temper (1 is normal), grid place in metres ahead of the player, lane.
-        static readonly (string Model, string Name, float Temper, float Ahead, float Lane)[] Rivals =
+        // Model, name, engine, grid place in metres ahead of the player, lane.
+        static readonly (string Model, string Name, string Sound, float Ahead, float Lane)[] Rivals =
         {
             // Three start behind, so they fill the opening shot of the player's car.
-            ("RivalWedge_teal", "ZIPPER", .7f, 26f, 5.625f),
-            ("RivalRally_lime", "MUDBUG", 1f, 15f, 1.875f),
-            ("RivalMuscle_purple", "BRUISER", 1.6f, -7f, 9.375f),
-            ("RivalWedge_pink", "SUGAR RUSH", 1f, -17f, 5.625f),
-            ("RivalMuscle_black", "OLD GRUDGE", 2f, -9f, 1.875f),
+            ("RivalWedge_teal", "ZIPPER", "Zipper", 26f, 5.625f),
+            ("RivalRally_lime", "MUDBUG", "Mudbug", 15f, 1.875f),
+            ("RivalMuscle_purple", "BRUISER", "Bruiser", -7f, 9.375f),
+            ("RivalWedge_pink", "SUGAR RUSH", "SugarRush", -17f, 5.625f),
+            ("RivalMuscle_black", "OLD GRUDGE", "OldGrudge", -9f, 1.875f),
         };
         public const float StartLine = 90f;
         // ------------------------------------------------
@@ -78,7 +78,8 @@ namespace Slamway.EditorTools
                 WireDriver(driver, car);
                 Wiring.Set(driver, "tuning", mind);
                 Wiring.Set(driver, "spot", i);
-                Wiring.Set(driver, "temper", rival.Temper);
+                Wiring.Set(driver, "temper", 1f); // how hot-headed each one is lives in RivalTuning now
+                CarLights.AddSignals(car, driver);
                 Wiring.Set(car.GetComponent<CarController>(), "input", driver);
             }
 
@@ -108,13 +109,29 @@ namespace Slamway.EditorTools
             Wiring.Set(takedowns, "track", path);
 
             var pool = race.gameObject.AddComponent<SoundPool>();
+            Wiring.Set(pool, "effects", MixerBuilder.Group("Effects"));
+            Wiring.Set(pool, "clean", MixerBuilder.Group("Clean"));
+            var impacts = race.gameObject.AddComponent<ImpactSounds>();
+            Wiring.Set(impacts, "cracks", Versions("Crack", 6));
+            Wiring.Set(impacts, "thumps", Versions("Thump", 5));
+            Wiring.Set(impacts, "crumples", Versions("Crumple", 10));
+            Wiring.Set(impacts, "bashes", Versions("Bash", 5));
+            Wiring.Set(impacts, "glass", Versions("Glass", 4));
+            Wiring.Set(impacts, "debris", Versions("Debris", 4));
+            Wiring.Set(impacts, "wrecks", Versions("Wreck", 4));
+            var engines = race.gameObject.AddComponent<NearbyEngines>();
+            Wiring.Set(engines, "race", race);
+            Wiring.Set(engines, "traffic", traffic);
+            Wiring.Set(engines, "pool", pool);
+            Wiring.Set(engines, "group", MixerBuilder.Group("Effects"));
+            Wiring.Set(engines, "rivalEngines", System.Array.ConvertAll(Rivals, r => (Object)PlayerCarBuilder.Clip("Engine" + r.Sound)));
+            Wiring.Set(engines, "whooshes", Versions("Whoosh", 4));
             GameObject music = GameObject.Find("Music");
             var sounds = race.gameObject.AddComponent<RaceAudio>();
             Wiring.Set(sounds, "race", race);
             Wiring.Set(sounds, "pool", pool);
             Wiring.Set(sounds, "music", music.GetComponent<MusicPlayer>());
-            Wiring.Set(sounds, "slams", Versions("Slam", 3));
-            Wiring.Set(sounds, "crashes", Versions("Crash", 3));
+            Wiring.Set(sounds, "impacts", impacts);
             Wiring.Set(sounds, "takedown", PlayerCarBuilder.Clip("Takedown"));
             Wiring.Set(sounds, "hardHit", PlayerCarBuilder.Clip("HardHit"));
             Wiring.Set(sounds, "takenDown", PlayerCarBuilder.Clip("TakenDown"));
@@ -154,6 +171,7 @@ namespace Slamway.EditorTools
                 loop.clip = PlayerCarBuilder.Clip(name + "Loop");
                 loop.loop = loop.playOnAwake = true;
                 loop.volume = 0f;
+                loop.outputAudioMixerGroup = MixerBuilder.Group("Effects");
                 return loop;
             }
             var noise = race.gameObject.AddComponent<CrashAudio>();
@@ -163,9 +181,14 @@ namespace Slamway.EditorTools
             Wiring.Set(noise, "screech", Loop("Screech"));
             Wiring.Set(noise, "scrape", Loop("Scrape"));
             Wiring.Set(noise, "music", music.GetComponent<AudioSource>());
-            Wiring.Set(noise, "glass", PlayerCarBuilder.Clip("Glass"));
-            Wiring.Set(noise, "hits", Versions("Hit", 4));
-            Wiring.Set(noise, "crunches", Versions("Crunch", 6));
+            Wiring.Set(noise, "impacts", impacts);
+            // Not through the mixer: there Unity forgets that music has a volume slider of its own.
+            var dull = music.AddComponent<AudioLowPassFilter>();
+            dull.enabled = false;
+            var space = race.gameObject.AddComponent<SpaceAudio>();
+            Wiring.Set(space, "mixer", MixerBuilder.Mixer());
+            Wiring.Set(space, "crashes", crashes);
+            Wiring.Set(space, "music", dull);
             var sign = Object.FindAnyObjectByType<FloatingSign>();
             if (sign) Wiring.Set(sign, "race", race);
 

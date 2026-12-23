@@ -8,10 +8,10 @@ namespace Slamway
         [SerializeField] RaceManager race;
         [SerializeField] SoundPool pool;
         [SerializeField] MusicPlayer music;
-        [SerializeField] AudioClip[] slams = new AudioClip[0], crashes = new AudioClip[0];
+        [SerializeField] ImpactSounds impacts;
         [Tooltip("You took a rival down, a rival hit you hard, and a rival took you down.")]
         [SerializeField] AudioClip takedown, hardHit, takenDown;
-        [Range(0f, 1f)] [SerializeField] float volume = 0.85f, stingVolume = 1f;
+        [Range(0f, 1f)] [SerializeField] float volume = 0.86f, stingVolume = 1f;
         [SerializeField] float hearing = 90f;
         [Tooltip("A rival hitting you faster than this, in m/s, gets the hard hit sound.")]
         [SerializeField] float hardHitSpeed = 8f;
@@ -24,6 +24,7 @@ namespace Slamway
 
         void OnSlam(Racer hitter, Racer victim, float speed)
         {
+            if (hitter.IsPlayer || victim.IsPlayer) AudioLevels.MakeRoom(0.18f);
             if (victim.IsPlayer && speed >= hardHitSpeed)
             {
                 Vector3 right = victim.transform.right;
@@ -32,7 +33,8 @@ namespace Slamway
                 music.Duck(0.5f, 0.5f);
                 return;
             }
-            Play(slams, victim, Mathf.InverseLerp(0f, 12f, speed) * 0.6f + 0.4f);
+            if (hitter.IsPlayer) music.Duck(0.65f, 0.2f);
+            impacts.Play(ImpactKind.Slam, speed, victim.transform.position, (hitter.IsPlayer || victim.IsPlayer ? 1f : volume) * Near(victim));
         }
 
         void OnWreck(Racer victim, Racer by, WreckCause cause)
@@ -40,24 +42,20 @@ namespace Slamway
             if (victim.IsPlayer)
             {
                 bool theirs = by && !by.IsPlayer;
-                Play(crashes, victim, theirs ? 0.55f : 1f);
-                if (theirs) pool.Play(takenDown, stingVolume);
+                impacts.Play(ImpactKind.Wreck, victim.Car.Speed, victim.transform.position, volume * (theirs ? 0.6f : 1f));
+                if (theirs) pool.PlayClean(takenDown, stingVolume);
                 music.Duck(theirs ? 0.25f : 0.45f, theirs ? 1.7f : 0.9f);
                 return;
             }
             bool mine = by && by.IsPlayer && race.State == RaceState.Racing;
-            Play(crashes, victim, mine ? 0.7f : 1f);
+            impacts.Play(ImpactKind.Wreck, victim.Car.Speed, victim.transform.position, volume * Near(victim), mine);
             if (!mine || sinceTakedown < 0.7f) return;
             sinceTakedown = 0f;
-            pool.Play(takedown, stingVolume);
+            pool.PlayClean(takedown, stingVolume);
             music.Duck(0.35f, 1.1f);
+            AudioLevels.MakeRoom(1.4f);
         }
 
-        void Play(AudioClip[] clips, Racer where, float strength)
-        {
-            float distance = Vector3.Distance(where.transform.position, race.Player.transform.position);
-            float near = Mathf.Clamp01(1f - distance / hearing);
-            pool.PlayAny(clips, volume * strength * near, where.transform.position);
-        }
+        float Near(Racer who) => Mathf.Clamp01(1f - Vector3.Distance(who.transform.position, race.Player.transform.position) / hearing);
     }
 }

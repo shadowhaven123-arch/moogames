@@ -92,6 +92,245 @@ namespace Slamway.Tests
             Assert.Greater(sign.GetComponentsInChildren<Renderer>().Length, 0);
         }
 
+        /// <summary>Each kind of hit has its own layers, and harder means both louder and more of them.</summary>
+        [UnityTest]
+        public IEnumerator HitsAreLayeredBySpeed()
+        {
+            yield return Duel();
+            var impacts = race.GetComponent<ImpactSounds>();
+            var pool = race.GetComponent<SoundPool>();
+            float power = 0f;
+            var layers = new HashSet<string>();
+            pool.Played += (clip, loud) => { power += loud * loud; layers.Add(clip.name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9')); };
+            var seen = new Dictionary<string, string>();
+            foreach (ImpactKind kind in new[] { ImpactKind.Slam, ImpactKind.Wall, ImpactKind.Traffic, ImpactKind.Landing })
+            {
+                float before = 0f;
+                int count = 0;
+                foreach (float speed in new[] { 3f, 12f, 30f })
+                {
+                    power = 0f; layers.Clear();
+                    impacts.Play(kind, speed, race.Player.transform.position, 1f);
+                    Report($"{kind} at {speed * 2.237f:F0} mph: level {10f * Mathf.Log10(power):F0} dB, {string.Join(" ", layers)}");
+                    Assert.Greater(power, before * 1.6f, $"{kind} grows with speed");
+                    Assert.GreaterOrEqual(layers.Count, count);
+                    before = power; count = layers.Count;
+                }
+                seen[kind.ToString()] = string.Join(" ", layers);
+            }
+            Assert.IsFalse(seen["Slam"].Contains("Glass") || seen["Wall"].Contains("Glass"));
+            Assert.IsTrue(seen["Traffic"].Contains("Glass"));
+            power = 0f; layers.Clear();
+            impacts.Play(ImpactKind.Wreck, 40f, race.Player.transform.position, 1f);
+            Assert.AreEqual(6, layers.Count, "a wreck uses everything");
+            float full = power;
+            power = 0f;
+            impacts.Play(ImpactKind.Wreck, 40f, race.Player.transform.position, 1f, true);
+            Report($"wreck under the takedown sound: {10f * Mathf.Log10(power / full):F0} dB");
+            Assert.Less(power, full * .25f);
+        }
+
+        /// <summary>The user's favourite. Full volume, no pitch, nothing in the way.</summary>
+        [UnityTest]
+        public IEnumerator TakedownSoundIsUntouched()
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                Assert.AreEqual("bc2143e84913b2ab569af4b1a7fae127d55326be8c4e0a619c0c850dd99ff220",
+                    System.BitConverter.ToString(sha.ComputeHash(System.IO.File.ReadAllBytes("Assets/Audio/Takedown.wav"))).Replace("-", "").ToLower());
+            yield return Duel();
+            Put(race.Player, 220f, 5.6f, 60f); Put(victim, 220f, 9.4f, 60f);
+            yield return Run(.1f);
+            victim.Wreck(race.Player, WreckCause.Wall);
+            AudioSource sting = race.GetComponents<AudioSource>().Single(s => s.clip && s.clip.name == "Takedown");
+            Assert.AreEqual("Clean", sting.outputAudioMixerGroup.name);
+            Assert.AreEqual(1f, sting.volume); Assert.AreEqual(1f, sting.pitch); Assert.AreEqual(0f, sting.panStereo);
+        }
+
+        [UnityTest]
+        public IEnumerator CrashGoesDullAndSnapsBack()
+        {
+            yield return Duel();
+            race.Player.CanWreck = true;
+            var space = race.GetComponent<SpaceAudio>();
+            var crashes = race.GetComponent<CrashSystem>();
+            float dullest = SpaceAudio.Open, back = 0f, end = Time.realtimeSinceStartup + 20f;
+            crashes.Returned += () => back = space.Cutoff;
+            Put(race.Player, 220f, 5.6f, 60f);
+            yield return Run(3f);
+            Assert.AreEqual(SpaceAudio.Open, space.Cutoff);
+            while (!race.Player.IsWrecked) { race.Player.Wreck(null, WreckCause.Traffic); yield return null; }
+            Assert.AreEqual(SpaceAudio.Open, space.Cutoff, "the hit itself is heard in full");
+            while (crashes.Crashing && Time.realtimeSinceStartup < end) { dullest = Mathf.Min(dullest, space.Cutoff); yield return null; }
+            yield return null;
+            Report($"crash muffles down to {dullest:F0} Hz, then straight back to {space.Cutoff:F0} Hz");
+            Assert.Less(dullest, 1000f);
+            Assert.AreEqual(SpaceAudio.Open, space.Cutoff);
+        }
+
+        [UnityTest]
+        public IEnumerator EngineShiftsPopsAndOthersAreHeard()
+        {
+            race.StandingStart();
+            yield return Run(3.4f);
+            race.Player.CanWreck = false;
+            var engine = race.Player.GetComponent<CarAudio>();
+            var others = race.GetComponent<NearbyEngines>();
+            input.throttle = 1f; input.followRoad = true;
+            int most = 0, gears = 0;
+            float low = 9f, high = 0f, revs = 0f, end = Time.time + 9f;
+            while (Time.time < end)
+            {
+                most = Mathf.Max(most, others.Heard); gears = Mathf.Max(gears, engine.Gear);
+                low = Mathf.Min(low, others.Falling); high = Mathf.Max(high, others.Rising); revs = Mathf.Max(revs, engine.Revs);
+                AudioSource[] on = race.Player.GetComponentsInChildren<AudioSource>().Where(s => s.name.StartsWith("Sound EngineO") && s.volume > .02f).ToArray();
+                Assert.LessOrEqual(on.Length, 4, "neighbouring loops only");
+                yield return null;
+            }
+            input.throttle = 0f;
+            yield return Run(1.5f);
+            Report($"engine: {engine.Shifts} shifts to gear {gears + 1}, revs up to {revs:F2}, {engine.Pops} pops; others: {most} engines at once, pitch bends {low:F2} to {high:F2}");
+            Assert.GreaterOrEqual(engine.Shifts, 3);
+            Assert.GreaterOrEqual(engine.Pops, 2);
+            Assert.GreaterOrEqual(most, 3);
+            Assert.Less(low, .9f); Assert.Greater(high, 1.15f);
+        }
+
+        /// <summary>Records what comes out of the game, mixer and all, to TestOutput/mix.wav.</summary>
+        [UnityTest]
+        public IEnumerator RecordsTheMix()
+        {
+            yield return Duel();
+            race.Player.CanWreck = false;
+            float before = AudioListener.volume;
+            AudioListener.volume = .5f;
+            var heard = new List<float>();
+            var marks = new List<string>();
+            int channels = AudioSettings.speakerMode == AudioSpeakerMode.Mono ? 1 : 2;
+            Assert.IsTrue(AudioRenderer.Start());
+            try
+            {
+                IEnumerator Record(string name, float seconds)
+                {
+                    marks.Add($"{name} {heard.Count / channels}");
+                    float gone = 0f;
+                    while (gone < seconds)
+                    {
+                        yield return null;
+                        gone += Time.captureDeltaTime;
+                        using var chunk = new Unity.Collections.NativeArray<float>(AudioRenderer.GetSampleCountForCaptureFrame() * channels, Unity.Collections.Allocator.Temp);
+                        AudioRenderer.Render(chunk);
+                        heard.AddRange(chunk);
+                    }
+                }
+                input.followRoad = true; input.lane = 5.6f;
+                Put(race.Player, 100f, 5.6f, 8f); victim.gameObject.SetActive(false);
+                yield return Record("accelerate", 7f);
+                input.throttle = 0f;
+                yield return Record("lift", 1.5f);
+                input.throttle = 1f;
+                var impacts = race.GetComponent<ImpactSounds>();
+                foreach (float speed in new[] { 2f, 5f, 12f })
+                {
+                    while (AudioLevels.EngineRoom < 1f) yield return null;
+                    victim.transform.position = race.Player.transform.position + race.Player.transform.right * 2f;
+                    race.ReportSlam(race.Player, victim, speed);
+                    yield return Record("rival@" + speed, 1.2f);
+                }
+                foreach (ImpactKind kind in new[] { ImpactKind.Slam, ImpactKind.Wall, ImpactKind.Traffic })
+                    foreach (float speed in new[] { 4f, 12f, 30f })
+                    {
+                        impacts.Play(kind, speed, race.Player.transform.position, .6f);
+                        yield return Record(kind + "@" + speed, 1.5f);
+                    }
+                victim.gameObject.SetActive(true);
+                yield return Record("before", .3f);
+                for (int i = 0; i < 500 && !victim.IsWrecked; i++)
+                {
+                    Put(race.Player, 220f, 5.6f, 60f); Put(victim, 220f, 9.4f, 60f);
+                    victim.Wreck(race.Player, WreckCause.Wall);
+                    if (!victim.IsWrecked) yield return null;
+                }
+                AudioClip sting = race.GetComponents<AudioSource>().Single(s => s.clip && s.clip.name == "Takedown").clip;
+                yield return Record("takedown", 4f);
+                race.GetComponent<SoundPool>().PlayClean(sting, 1f);
+                yield return Record("sting", 2f);
+                yield return Run(3f);
+                race.Player.CanWreck = true;
+                Put(race.Player, 220f, 5.6f, 60f);
+                while (AudioLevels.EngineRoom < 1f) yield return null; // that one runs on the real clock
+                yield return Record("cruise", 3f);
+                for (int i = 0; i < 200 && !race.Player.IsWrecked; i++) { race.Player.Wreck(null, WreckCause.Traffic); yield return null; }
+                yield return Record("crash", 4f);
+            }
+            finally { AudioRenderer.Stop(); AudioListener.volume = before; }
+            int rate = AudioSettings.outputSampleRate;
+            using (var file = new BinaryWriter(File.Create("TestOutput/mix.wav")))
+            {
+                file.Write("RIFF".ToCharArray()); file.Write(36 + heard.Count * 2); file.Write("WAVEfmt ".ToCharArray()); file.Write(16); file.Write((short)1); file.Write((short)channels);
+                file.Write(rate); file.Write(rate * channels * 2); file.Write((short)(channels * 2)); file.Write((short)16); file.Write("data".ToCharArray()); file.Write(heard.Count * 2);
+                foreach (float v in heard) file.Write((short)(Mathf.Clamp(v, -1f, 1f) * 32767f));
+            }
+            File.WriteAllLines("TestOutput/mix.txt", marks);
+            Report($"recorded {heard.Count / channels / (float)rate:F1} s of the game");
+            Assert.Greater(heard.Max(), .05f, "there is sound");
+        }
+
+        [UnityTest]
+        public IEnumerator EveryVehicleHasItsOwnEngine()
+        {
+            yield return Duel();
+            var engines = race.GetComponent<NearbyEngines>();
+            var rivals = race.Racers.Where(r => !r.IsPlayer).Select(r => engines.EngineOf(r)).ToList();
+            CollectionAssert.AllItemsAreNotNull(rivals);
+            CollectionAssert.AllItemsAreUnique(rivals);
+            var traffic = Resources.FindObjectsOfTypeAll<TrafficVehicle>().GroupBy(t => t.name.Replace("(Clone)", "")).Select(g => g.First()).ToList();
+            foreach (TrafficVehicle t in traffic) { Assert.IsNotNull(t.Engine, t.name); CollectionAssert.DoesNotContain(rivals, t.Engine); }
+            Assert.AreEqual(5, traffic.Select(t => t.Engine).Distinct().Count(), "sedan, van, pickup, truck and bus");
+            Assert.AreEqual(traffic.Count, traffic.Select(t => (t.Engine, t.EngineTone)).Distinct().Count(), "every paint job sounds different too");
+        }
+
+        /// <summary>Each slider moves only its own sounds. Measured on what comes out of the speakers.</summary>
+        [UnityTest]
+        public IEnumerator VolumeSlidersAreSeparate()
+        {
+            yield return Duel();
+            float before = AudioListener.volume;
+            var player = Object.FindAnyObjectByType<MusicPlayer>();
+            var song = player.GetComponent<AudioSource>();
+            player.enabled = false; // automated runs hold the music at nothing
+            int channels = AudioSettings.speakerMode == AudioSpeakerMode.Mono ? 1 : 2;
+            Assert.IsTrue(AudioRenderer.Start());
+            try
+            {
+                float loud = 0f;
+                IEnumerator Listen(float effects, float music)
+                {
+                    AudioListener.volume = effects;
+                    song.volume = music;
+                    song.time = 20f;
+                    double sum = 0; int n = 0;
+                    for (int i = 0; i < 60; i++)
+                    {
+                        yield return null;
+                        using var chunk = new Unity.Collections.NativeArray<float>(AudioRenderer.GetSampleCountForCaptureFrame() * channels, Unity.Collections.Allocator.Temp);
+                        AudioRenderer.Render(chunk);
+                        if (i >= 10) foreach (float v in chunk) { sum += v * v; n++; }
+                    }
+                    loud = Mathf.Sqrt((float)(sum / n));
+                }
+                yield return Listen(0f, .5f); float musicOnly = loud;
+                yield return Listen(0f, 0f); float nothing = loud;
+                yield return Listen(.5f, 0f); float effectsOnly = loud;
+                yield return Listen(.5f, .5f); float both = loud;
+                Report($"music only {musicOnly:F4}, nothing {nothing:F5}, effects only {effectsOnly:F4}, both {both:F4}");
+                Assert.Less(nothing, .0005f);
+                Assert.Greater(musicOnly, .02f, "effects at zero leaves the music playing");
+                Assert.Greater(effectsOnly, .005f, "music at zero leaves the effects playing");
+                Assert.AreEqual(Mathf.Sqrt(musicOnly * musicOnly + effectsOnly * effectsOnly), both, both * .2f, "raising the effects does not raise the music");
+            }
+            finally { AudioRenderer.Stop(); AudioListener.volume = before; }
+        }
+
         [UnityTest]
         public IEnumerator BigMomentsHaveTheirOwnSounds()
         {
@@ -111,7 +350,8 @@ namespace Slamway.Tests
             race.ReportSlam(victim, race.Player, 14f);
             Check("rival hits hard", "HardHit", "Takedown", "TakenDown");
             race.ReportSlam(victim, race.Player, 4f);
-            Assert.IsTrue(heard.Single().StartsWith("Slam"), "a light hit is an ordinary slam");
+            CollectionAssert.DoesNotContain(heard, "HardHit");
+            Assert.IsTrue(heard.Any(h => h.StartsWith("Thump")) && !heard.Any(h => h.StartsWith("Glass")), "a light hit is an ordinary slam: " + string.Join(" ", heard));
             heard.Clear();
 
             Put(race.Player, 220f, 5.6f, 60f); Put(victim, 220f, 9.4f, 60f);
@@ -133,7 +373,7 @@ namespace Slamway.Tests
             Put(race.Player, 220f, 5.6f, 60f);
             heard.Clear();
             while (!race.Player.IsWrecked && Time.time < end + 20f) { race.Player.Wreck(null, WreckCause.Traffic); yield return null; }
-            Assert.IsTrue(heard.Any(h => h.StartsWith("Crash")), "wrecking alone crashes");
+            Assert.IsTrue(heard.Any(h => h.StartsWith("Wreck")), "wrecking alone crashes");
             CollectionAssert.DoesNotContain(heard, "TakenDown");
 
             // Clip a wall without wrecking.
@@ -147,9 +387,9 @@ namespace Slamway.Tests
             input.steer = .6f;
             while (Time.time < end) { loudest = Mathf.Max(loudest, scrape.volume); yield return null; }
             Report($"wall: {string.Join(" ", heard)}, scrape volume {loudest:F2}");
-            Assert.IsTrue(heard.Any(h => h.StartsWith("Hit")), "clipping a wall knocks");
+            Assert.IsTrue(heard.Any(h => h.StartsWith("Crack")), "clipping a wall knocks");
             Assert.Greater(loudest, .3f, "and scrapes");
-            Assert.GreaterOrEqual(heard.Count(h => h.StartsWith("Crunch")), 2, "and crunches");
+            Assert.GreaterOrEqual(heard.Count(h => h.StartsWith("Crumple")), 2, "and crunches");
 
             // Door to door with a rival grinds too.
             victim.GetComponent<RivalDriver>().enabled = false;
@@ -261,6 +501,86 @@ namespace Slamway.Tests
             }
             Assert.GreaterOrEqual(attacks, 8);
             Assert.GreaterOrEqual(allHits, 4);
+        }
+
+        /// <summary>Each move gives its sign first, long enough to see, and then connects.</summary>
+        [UnityTest, Timeout(300000)]
+        public IEnumerator EachMoveWarnsThenConnects([Values] RivalMove move)
+        {
+            yield return Duel();
+            race.Player.CanWreck = victim.CanWreck = false;
+            var mind = victim.GetComponent<RivalDriver>();
+            var tags = Object.FindAnyObjectByType<RivalTags>();
+            var signal = victim.GetComponent<RivalSignals>();
+            int hits = 0, tries = 0;
+            float shortest = 99f;
+            for (; tries < 4; tries++)
+            {
+                float lane = move == RivalMove.Squeeze ? 9.4f : 5.6f;
+                input.lane = lane;
+                Put(race.Player, 260f, lane, 62f);
+                float ahead = move == RivalMove.Shunt ? -14f : move == RivalMove.BrakeCheck ? 12f : -1f;
+                Put(victim, 260f + ahead, Mathf.Abs(ahead) > 5f ? lane : lane - 3.6f, 62f);
+                yield return null;
+                mind.enabled = true;
+                mind.Attack(race.Player, move, 1f);
+                float tell = 0f, struck = 0f, end = Time.time + 6f;
+                bool red = false, lit = false, shot = false;
+                int before = mind.Landed[(int)move];
+                while (mind.Phase != AttackPhase.None && Time.time < end)
+                {
+                    if (mind.Phase == AttackPhase.Tell)
+                    {
+                        tell += Time.deltaTime;
+                        lit |= victim.GetComponentsInChildren<Transform>().Any(t => t.name == (move == RivalMove.BrakeCheck ? "BrakeFlare" : "HeadFlash"));
+                    }
+                    if (tries == 0 && tell > .2f && !shot && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) { shot = true; yield return HandlingTests.Shot("warn_" + move); }
+                    if (mind.Phase == AttackPhase.Strike) struck += Time.deltaTime;
+                    red |= mind.ThreatensPlayer;
+                    yield return null;
+                }
+                bool hit = mind.Landed[(int)move] > before;
+                Report($"{move} try {tries}: warned {tell:F2} s, struck for {struck:F2} s, hit {hit}, lights {lit}");
+                mind.enabled = false;
+                if (tell <= 0f) continue;
+                if (hit) hits++;
+                shortest = Mathf.Min(shortest, tell);
+                Assert.IsTrue(lit, "lights warn");
+                Assert.IsTrue(red, "mark warns");
+                yield return Run(.3f);
+            }
+            Assert.IsNotNull(tags); Assert.IsNotNull(signal);
+            Assert.Greater(shortest, .3f, "time to react");
+            Assert.GreaterOrEqual(hits, 2, "it should connect more often than not");
+        }
+
+        /// <summary>Five names, five styles, matched up.</summary>
+        [Test]
+        public void EveryRivalHasItsOwnStyle()
+        {
+            var minds = Object.FindObjectsByType<RivalDriver>();
+            Assert.AreEqual(5, minds.Select(m => m.StyleName).Distinct().Count());
+            foreach (RivalDriver m in minds) StringAssert.AreEqualIgnoringCase(m.StyleName, m.GetComponent<Racer>().DriverName);
+        }
+
+        /// <summary>Parked nose-first against the wall, a rival has to back out by itself before it would be put back.</summary>
+        [UnityTest]
+        public IEnumerator RivalBacksOutOfAWall()
+        {
+            yield return Duel();
+            victim.GetComponent<RivalDriver>().enabled = true;
+            foreach (float yaw in new[] { 90f, -90f, 65f })
+            {
+                float side = Mathf.Sign(yaw);
+                Put(race.Player, 330f, 5.6f, 0f); input.throttle = 0f;
+                Put(victim, 260f, side * 10.5f, 4f, yaw);
+                float start = Time.time, log = 0f; string trail = "";
+                Vector3 Way() { track.Sample(victim.Distance, 0f, out _, out Quaternion q); return q * Vector3.forward; }
+                while (Time.time - start < 7f && !(victim.Car.Speed > 20f && Vector3.Angle(victim.transform.forward, Way()) < 60f)) { if (Time.time - log > .3f) { log = Time.time; trail += $" {victim.Car.ForwardSpeed:F1}/{victim.Offset:F1}/{Vector3.SignedAngle(Way(), victim.transform.forward, Vector3.up):F0}"; } yield return null; }
+                Report($"nose to the wall at {yaw}: away in {Time.time - start:F1} s, put back {victim.TimesStuck} times, speed/offset/yaw{trail}");
+                Assert.Less(Time.time - start, 6f);
+            }
+            Assert.AreEqual(0, victim.TimesStuck);
         }
 
         IEnumerator RaceWith(System.Action drive, float limit)

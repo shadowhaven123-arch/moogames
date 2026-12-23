@@ -5,7 +5,7 @@ namespace Slamway
     /// <summary>The player's volume settings. Effects go through the listener; music has its own level.</summary>
     public static class AudioLevels
     {
-        const float DefaultMusic = .3f, DefaultEffects = .5f;
+        const float DefaultMusic = .3f, DefaultEffects = .7f;
 
         public static float Music { get; private set; } = DefaultMusic;
         public static float Effects { get; private set; } = DefaultEffects;
@@ -14,11 +14,17 @@ namespace Slamway
         // Ears hear steps in loudness, not in power, so the bottom half of a slider needs finer control.
         static float Heard(float slider) => Silent ? 0f : slider * slider;
 
+        static float roomUntil = -10f;
+        /// <summary>Engines step back for a big moment.</summary>
+        public static void MakeRoom(float seconds) => roomUntil = Mathf.Max(roomUntil, Time.unscaledTime + seconds);
+        public static float EngineRoom => Mathf.Lerp(0.5f, 1f, (Time.unscaledTime - roomUntil) / 0.4f);
+
         public static float MusicVolume => Heard(Music);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Load()
         {
+            roomUntil = -10f;
             Music = PlayerPrefs.GetFloat("MusicLevel", DefaultMusic);
             Effects = PlayerPrefs.GetFloat("EffectsLevel", DefaultEffects);
             AudioListener.volume = Heard(Effects);

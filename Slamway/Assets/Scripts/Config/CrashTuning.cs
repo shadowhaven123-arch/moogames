@@ -9,7 +9,7 @@ namespace Slamway
         [Tooltip("High, so scrapes and shallow hits only cost speed.")]
         public float wallSpeed = 42f;
         [Tooltip("When a rival has just shoved the player.")]
-        public float shovedWallSpeed = 20f;
+        public float shovedWallSpeed = 11f;
         public float pillarSpeed = 20f;
         [Tooltip("Hitting traffic squarely wrecks the player above this closing speed.")]
         public float trafficSpeed = 30f;

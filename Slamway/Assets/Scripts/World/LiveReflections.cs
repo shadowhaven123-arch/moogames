@@ -24,9 +24,22 @@ namespace Slamway
             probe = GetComponent<ReflectionProbe>();
             QualitySettings.realtimeReflectionProbes = true;
             // The player's own bodywork, lights and smoke sit right beside the probe and would fill it.
-            foreach (Renderer part in target.root.GetComponentsInChildren<Renderer>(true))
+            Hide(target.root);
+        }
+
+        /// <summary>Other cars come close enough to fill it too, and their lit paint would then tint the whole street.</summary>
+        void Start()
+        {
+            foreach (Racer racer in FindObjectsByType<Racer>()) Hide(racer.transform);
+            foreach (TrafficVehicle vehicle in FindObjectsByType<TrafficVehicle>(FindObjectsInactive.Include)) Hide(vehicle.transform);
+        }
+
+        static void Hide(Transform car)
+        {
+            foreach (Renderer part in car.GetComponentsInChildren<Renderer>(true))
                 if (!part.GetComponent<Collider>()) part.gameObject.layer = HiddenLayer;
         }
+
         void OnEnable() => ticket = -1;
 
         void LateUpdate()

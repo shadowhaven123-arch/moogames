@@ -95,8 +95,9 @@ namespace Slamway.Tests
             Place(100f, -10f, 65f);
             input.throttle = 1f;
             input.steer = 1f;
-            float worst = 0f, end = Time.time + 1.2f;
+            float worst = 0f, end = Time.time + 1.1f; // the far wall is 1.2 s away
             while (Time.time < end) { worst = Mathf.Max(worst, Mathf.Abs(car.SlipAngle)); yield return null; }
+            Assert.AreEqual(0, wallHits, "still on open road");
             Report($"full lock at speed: worst slip {worst:F1} deg");
             Assert.Less(worst, 10f);
         }

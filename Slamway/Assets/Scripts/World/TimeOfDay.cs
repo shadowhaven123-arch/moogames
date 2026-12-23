@@ -33,6 +33,8 @@ namespace Slamway
 
         float cover;
 
+        /// <summary>0 in the open, 1 deep inside a tunnel.</summary>
+        public float Cover => cover;
         public static bool IsNight { get; private set; }
         public LightLook Look { get; private set; }
 

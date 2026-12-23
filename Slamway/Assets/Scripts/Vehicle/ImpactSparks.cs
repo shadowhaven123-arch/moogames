@@ -4,6 +4,8 @@ using Random = UnityEngine.Random;
 
 namespace Slamway
 {
+    public enum Struck { Wall, Traffic, Racer }
+
     /// <summary>Sparks wherever the car hits or scrapes something that isn't the road.</summary>
     public class ImpactSparks : MonoBehaviour
     {
@@ -22,8 +24,8 @@ namespace Slamway
         /// <summary>A wreck sliding on its roof should spark on the road too.</summary>
         public bool IncludeRoad { get; set; }
         public int Emitted { get; private set; }
-        /// <summary>Speed into whatever was hit, where, and whether it was another racer.</summary>
-        public event Action<float, Vector3, bool> Struck;
+        /// <summary>Speed into whatever was hit, where, and what it was.</summary>
+        public event Action<float, Vector3, Struck> Hit;
         /// <summary>How fast the bodywork is rubbing on something right now, m/s.</summary>
         public float Scraping => Time.time - lastScrape < 0.1f ? scrapeSpeed : 0f;
         public Vector3 ScrapePoint { get; private set; }
@@ -36,7 +38,7 @@ namespace Slamway
             if (Skip(collision)) return;
             ContactPoint contact = collision.GetContact(0);
             float into = Mathf.Abs(Vector3.Dot(collision.relativeVelocity, contact.normal));
-            Struck?.Invoke(into, contact.point, collision.gameObject.TryGetComponent(out Racer _));
+            Hit?.Invoke(into, contact.point, collision.gameObject.TryGetComponent(out Racer _) ? Struck.Racer : collision.gameObject.TryGetComponent(out TrafficVehicle _) ? Struck.Traffic : Struck.Wall);
             Throw(contact, Mathf.Min(maxPerHit, Mathf.RoundToInt(10f + into * hitAmount)), 1f);
         }
 

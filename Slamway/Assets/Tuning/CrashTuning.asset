@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: CrashTuning
   m_EditorClassIdentifier: Slamway.Runtime::Slamway.CrashTuning
   wallSpeed: 42
-  shovedWallSpeed: 20
+  shovedWallSpeed: 11
   pillarSpeed: 20
   driftForgiveness: 1.8
   safeSeconds: 2.5

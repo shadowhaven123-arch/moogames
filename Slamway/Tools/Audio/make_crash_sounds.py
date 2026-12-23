@@ -266,6 +266,8 @@ JOBS = {"Hit1": hit, "Hit2": hit, "Hit3": hit, "Hit4": hit, "Slam1": slam, "Slam
         **{f"Crunch{i}": crunch_bit for i in range(1, 7)}}
 
 if __name__ == "__main__":
-    for name in sys.argv[2:] or JOBS:
+    # The impacts are real recordings now (make_real_sounds.py), and Takedown is final. Name what you want remade.
+    if not sys.argv[2:]: sys.exit("Name the sounds to make: " + " ".join(JOBS))
+    for name in sys.argv[2:]:
         kit.rng = np.random.default_rng([SEED, zlib.crc32(name.encode())])
         save(name, JOBS[name](), LEVEL[name.rstrip("123456")], name.endswith("Loop"))

@@ -284,8 +284,8 @@ def marker():
     b = Art(36, 30)
     d = polygon([[(5, 26), (18, 5), (31, 26)]], b.x, b.y)
     b.shape(d - 2.5, INK)
-    b.shape(d, hexa("2f8dff"))
-    b.save("RivalMark", hexa("2f8dff"))
+    b.shape(d, WHITE)   # tinted in the game: blue, amber or red
+    b.save("RivalMark", WHITE)
 
 
 JOBS = {"Marker": marker, "Logo": logo, "Panels": panels, "Boost": boost, "Dial": dial, "Burst": burst, "Badge": badge, "Icons": icons}

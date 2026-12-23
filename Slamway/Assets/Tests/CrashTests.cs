@@ -152,7 +152,7 @@ namespace Slamway.Tests
         public IEnumerator TrafficForgivesLightContact()
         {
             int touches = 0;
-            car.GetComponent<ImpactSparks>().Struck += (into, at, racer) => touches++;
+            car.GetComponent<ImpactSparks>().Hit += (into, at, racer) => touches++;
             // Name, the player's distance to one side, speed over the vehicle's (or own speed), with traffic or against, drifting, wreck expected.
             foreach (var (name, side, speed, against, drift, wrecks) in new[]
             {

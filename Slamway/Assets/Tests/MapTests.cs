@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -64,6 +65,172 @@ namespace Slamway.Tests
                 yield return Run(.9f);
                 yield return HandlingTests.Shot("maps/" + scene + (night ? "_night" : "_day") + n++);
             }
+        }
+
+        /// <summary>A clean lap on each side of the road with the boost held down and nobody else about. Lists every jump.</summary>
+        [UnityTest, Timeout(400000)]
+        public IEnumerator CleanLapsFlatOut([ValueSource(nameof(Scenes))] string scene)
+        {
+            yield return Load(scene, false, true);
+            Object.FindAnyObjectByType<TrafficManager>().gameObject.SetActive(false);
+            foreach (Canvas c in Object.FindObjectsByType<Canvas>()) c.enabled = false;
+            Camera.main.enabled = false;
+            var boost = car.GetComponent<BoostSystem>();
+            input.followRoad = input.boost = true;
+            var jumps = new List<string>();
+            float worst = 0f;
+            foreach (float lane in new[] { 5.6f, -5.6f })
+            {
+                input.lane = lane;
+                track.Sample(60f, lane, out Vector3 p, out Quaternion r);
+                car.Teleport(p + Vector3.up * .05f, r, 70f);
+                float gone = 0f, last = 60f, end = Time.time + 110f, air = 0f, top = 0f, off = 0f, fast = 0f;
+                while (gone < track.Length && Time.time < end)
+                {
+                    boost.SetAmount(100f);
+                    float at = track.Project(car.Body.position, out float side);
+                    gone += track.Gap(last, at); last = at;
+                    track.Sample(at, 0f, out Vector3 road, out _);
+                    float high = car.Body.position.y - road.y;
+                    if (!car.Suspension.Grounded)
+                    {
+                        if (air == 0f) { off = at; fast = car.Speed; top = 0f; }
+                        air += Time.deltaTime; top = Mathf.Max(top, high);
+                    }
+                    else if (air > 0f)
+                    {
+                        if (air > .35f) jumps.Add($"lane {lane}: off at {off:F0} m doing {fast * 2.237f:F0} mph, {air:F2} s in the air, {top:F1} m up, down at {at:F0} m, {side:F1} across");
+                        worst = Mathf.Max(worst, top); air = 0f;
+                    }
+                    yield return null;
+                }
+                jumps.Add($"lane {lane}: {gone / track.Length:F1} laps");
+            }
+            Debug.Log($"[Measure] {scene} clean: highest {worst:F1} m\n[Measure]   " + string.Join("\n[Measure]   ", jumps));
+            Assert.Less(worst, 4.5f, "the biggest real jump, on the test track, is 3.8 m");
+        }
+
+        /// <summary>The land under the map must never come up through the road: at speed even a low lip is a ramp.</summary>
+        [UnityTest, Timeout(400000)]
+        public IEnumerator NothingPokesThroughTheRoad([ValueSource(nameof(Scenes))] string scene)
+        {
+            yield return Load(scene, false, true);
+            Object.FindAnyObjectByType<TrafficManager>().gameObject.SetActive(false);
+            int mask = 1 << LayerMask.NameToLayer("Road");
+            var bad = new List<string>();
+            int spots = 0;
+            float worst = 0f;
+            for (float at = 0f; at < track.Length; at += 1f)
+            {
+                float edge = track.HalfWidthAt(at) - .3f;
+                for (float across = -edge; across <= edge; across += 1.5f)
+                {
+                    track.Sample(at, across, out Vector3 p, out _);
+                    spots++;
+                    if (!Physics.Raycast(p + Vector3.up * 2.5f, Vector3.down, out RaycastHit hit, 5f, mask)) { bad.Add($"{at:F0} m, {across:F1}: no road"); continue; }
+                    if (!hit.collider.name.StartsWith("Ground")) continue;
+                    worst = Mathf.Max(worst, hit.point.y - p.y);
+                    bad.Add($"{at:F0} m, {across:F1}: {hit.collider.name} {hit.point.y - p.y:F2} m above");
+                }
+            }
+            Debug.Log($"[Measure] {scene}: {spots} spots, {bad.Count} bad, worst {worst:F2} m\n[Measure]   " + string.Join("\n[Measure]   ", bad.Take(12)));
+            Assert.IsEmpty(bad);
+        }
+
+        /// <summary>A rival close in front, beside or behind at night must not flood the screen with light.</summary>
+        [UnityTest, Timeout(400000)]
+        public IEnumerator CloseRivalDoesNotGlareAtNight()
+        {
+            yield return Load("MeridianCity", true, false);
+            var race = Object.FindAnyObjectByType<RaceManager>();
+            car = race.Player.Car;
+            while (race.State == RaceState.Countdown || race.Opening) yield return null;
+            race.Player.CanWreck = false;
+            car.Input = null;
+            race.enabled = false;
+            foreach (Canvas c in Object.FindObjectsByType<Canvas>()) c.enabled = false;
+            Object.FindAnyObjectByType<TrafficManager>().Clear();
+            Object.FindAnyObjectByType<TrafficManager>().enabled = false;
+            Racer[] rivals = race.Racers.Where(r => !r.IsPlayer).ToArray();
+            foreach (Racer r in rivals) { r.GetComponent<RivalDriver>().enabled = false; r.gameObject.SetActive(false); }
+            Texture2D picture = null;
+            float Bright()
+            {
+                var target = RenderTexture.GetTemporary(640, 360, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                Camera.main.targetTexture = target; Camera.main.Render(); Camera.main.targetTexture = null;
+                if (!picture) picture = new Texture2D(640, 360, TextureFormat.RGB24, false);
+                RenderTexture.active = target; picture.ReadPixels(new Rect(0, 0, 640, 360), 0, 0); RenderTexture.active = null;
+                RenderTexture.ReleaseTemporary(target);
+                return (float)picture.GetPixels32().Average(p => (p.r + p.g + p.b) / 7.65);
+            }
+            IEnumerator Place(Racer rival, float ahead, float across)
+            {
+                for (int i = 0; i < 25; i++)
+                {
+                    track.Sample(260f, 5.6f, out Vector3 p, out Quaternion q);
+                    car.Teleport(p + Vector3.up * .05f, q, 0f);
+                    if (rival) { track.Sample(260f + ahead, 5.6f + across, out p, out q); rival.Car.Teleport(p + Vector3.up * .05f, q, 0f); }
+                    yield return null;
+                }
+            }
+            yield return Place(null, 0f, 0f);
+            float alone = Bright();
+            string report = "";
+            float worst = 0f;
+            for (int i = 0; i < rivals.Length; i++)
+            {
+                rivals[i].gameObject.SetActive(true);
+                foreach (var (ahead, across) in new[] { (5.2f, 0f), (3.5f, 2.3f), (-5.5f, .6f) })
+                {
+                    yield return Place(rivals[i], ahead, across);
+                    float b = Bright();
+                    worst = Mathf.Max(worst, b - alone);
+                    Assert.Greater(b, alone - 4f, "still enough light to see by");
+                    report += $" {rivals[i].DriverName}@{ahead}: {b:F1}%";
+                    if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null && (i == 0 || ahead > 5f)) yield return HandlingTests.Shot($"glare{i}_{ahead:F0}");
+                }
+                rivals[i].gameObject.SetActive(false);
+            }
+            Debug.Log($"[Measure] night glare, brightness of the whole screen: alone {alone:F1}%,{report}");
+            Assert.Less(worst, 1.5f, "one car should not change the light on the whole street");
+        }
+
+        [UnityTest, Explicit, Timeout(400000)]
+        public IEnumerator TunnelExitPictures()
+        {
+            yield return Load("MeridianCity", false, true);
+            foreach (Canvas c in Object.FindObjectsByType<Canvas>()) c.enabled = false;
+            int n = 0;
+            foreach (float at in new[] { 1835f, 1870f, 1925f })
+            {
+                track.Sample(at, n == 2 ? 6f : 0f, out Vector3 p, out Quaternion r);
+                car.Teleport(p + Vector3.up * .05f, r * Quaternion.Euler(0f, n == 2 ? 180f : 0f, 0f), 6f);
+                yield return Run(1f);
+                yield return HandlingTests.Shot("tunnel_exit" + n++);
+            }
+        }
+
+        [UnityTest, Timeout(400000)]
+        public IEnumerator TunnelEchoes()
+        {
+            yield return Load("MeridianCity", false, false);
+            var race = Object.FindAnyObjectByType<RaceManager>();
+            race.StandingStart();
+            yield return Run(3.4f);
+            race.Player.CanWreck = false;
+            var space = race.GetComponent<SpaceAudio>();
+            float open = float.MaxValue, inside = float.MinValue, where = 0f;
+            for (float at = 100f; at < track.Length; at += 40f)
+            {
+                track.Sample(at, 5.6f, out Vector3 p, out Quaternion r);
+                race.Player.Car.Teleport(p + Vector3.up * .05f, r, 30f);
+                Object.FindAnyObjectByType<ChaseCamera>().Snap();
+                yield return Run(.1f);
+                open = Mathf.Min(open, space.Echo);
+                if (space.Echo > inside) { inside = space.Echo; where = at; }
+            }
+            Debug.Log($"[Measure] echo {open:F0} dB in the open, {inside:F0} dB in the tunnel at {where:F0} m");
+            Assert.Less(open, -50f); Assert.Greater(inside, -12f);
         }
 
         [UnityTest, Timeout(400000)]

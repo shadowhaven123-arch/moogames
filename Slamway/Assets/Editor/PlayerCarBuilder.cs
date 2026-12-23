@@ -330,7 +330,7 @@ namespace Slamway.EditorTools
             Wiring.Set(sounds, "boost", boost);
             AudioSource Source(string field, string clip)
             {
-                var holder = new GameObject("Sound " + field);
+                var holder = new GameObject("Sound " + (field ?? clip));
                 holder.transform.SetParent(root.transform, false);
                 var source = holder.AddComponent<AudioSource>();
                 source.spatialBlend = 0f;
@@ -339,21 +339,28 @@ namespace Slamway.EditorTools
                 source.playOnAwake = clip != null;
                 source.volume = clip != null ? 0f : 1f;
                 if (clip != null) source.clip = Clip(clip);
-                Wiring.Set(sounds, field, source);
+                source.outputAudioMixerGroup = MixerBuilder.Group("Effects");
+                source.priority = 60;
+                if (field != null) Wiring.Set(sounds, field, source);
                 return source;
             }
-            Source("engine", "EngineLoop");
+            Wiring.Set(sounds, "pulling", new[] { Source(null, "EngineOnLow"), Source(null, "EngineOnMid"), Source(null, "EngineOnHigh") });
+            Wiring.Set(sounds, "coasting", new[] { Source(null, "EngineOffLow"), Source(null, "EngineOffMid"), Source(null, "EngineOffHigh") });
+            Source("turbo", "TurboLoop");
             Source("wind", "WindLoop");
             Source("boostLoop", "BoostLoop");
             Source("oneShots", null);
             Wiring.Set(sounds, "boostStart", Clip("BoostStart"));
+            Wiring.Set(sounds, "blowOff", Clip("BlowOff"));
+            Wiring.Set(sounds, "shift", Clip("Shift"));
+            Wiring.Set(sounds, "pops", new[] { Clip("Pop1"), Clip("Pop2"), Clip("Pop3"), Clip("Pop4"), Clip("Pop5") });
         }
 
         public static AudioClip Clip(string name)
         {
             string path = "Assets/Audio/" + name + ".wav";
             var clip = AssetDatabase.LoadAssetAtPath<AudioClip>(path);
-            if (!clip) throw new FileNotFoundException("Run Tools/Audio/make_sounds_v2.py and make_crash_sounds.py first", path);
+            if (!clip) throw new FileNotFoundException("Run Tools/Audio/make_real_sounds.py first", path);
             // Uncompressed, so loops join exactly.
             var importer = (AudioImporter)AssetImporter.GetAtPath(path);
             AudioImporterSampleSettings settings = importer.defaultSampleSettings;
