@@ -19,7 +19,7 @@ namespace Slamway
         [SerializeField] LayerMask walls;
 
         CinemachineCamera view;
-        float yaw, pitch, height, fov, lean, boost, around, room = 100f, staged;
+        float yaw, pitch, height, fov, lean, boost, around, room = 100f, staged, jolt;
 
         /// <summary>Whose look stick turns the view. Tests swap in their own.</summary>
         public CarInputSource Looker { get => looker; set => looker = value; }
@@ -28,6 +28,9 @@ namespace Slamway
 
         /// <summary>For the race start: looks from this angle, 180 being in front of the car, and from close by when close is 1.</summary>
         public void Stage(float angle, float close) { around = angle; staged = close; }
+
+        /// <summary>Shakes the view for a moment, 0 to 1.</summary>
+        public void Shake(float amount) => jolt = Mathf.Max(jolt, amount);
 
         void Awake() => view = GetComponent<CinemachineCamera>();
 
@@ -113,7 +116,8 @@ namespace Slamway
             Vector3 look = pivot + aim * new Vector3(0f, Mathf.Lerp(tuning.lookHeight, tuning.stageLookHeight, staged), Mathf.Lerp(tuning.lookAhead, tuning.lookAroundAhead, away) * (1f - staged));
 
             float time = Time.time * tuning.rumbleFrequency;
-            float shake = tuning.rumble * speed01 * speed01 + tuning.boostRumble * boost;
+            float shake = tuning.rumble * speed01 * speed01 + tuning.boostRumble * boost + jolt * jolt * .35f;
+            jolt = Mathf.MoveTowards(jolt, 0f, dt * .9f);
             Vector3 offset = new Vector3(Mathf.PerlinNoise(time, 0f) - 0.5f, Mathf.PerlinNoise(0f, time) - 0.5f, 0f) * (2f * shake);
 
             Quaternion rotation = Quaternion.LookRotation(look - eye, Vector3.up) * Quaternion.Euler(0f, 0f, lean);

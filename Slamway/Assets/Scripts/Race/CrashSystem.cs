@@ -78,7 +78,7 @@ namespace Slamway
 
         Quaternion Road()
         {
-            track.Sample(player.Distance, 0f, out _, out Quaternion road);
+            track.Sample(player.Distance, 0f, player.Route, out _, out Quaternion road);
             return road;
         }
 
@@ -143,8 +143,8 @@ namespace Slamway
             Vector3 wanted = subject + road * new Vector3(0f, Mathf.Lerp(1.9f, 4.2f, pull), Mathf.Lerp(-5.6f, -10f, pull));
             eye = Vector3.Lerp(eye, wanted, 1f - Mathf.Exp(-9f * dt));
             // Stay over the road, even when the wreck has gone over the edge.
-            float place = track.Project(new Vector3(eye.x, subject.y, eye.z), out float side), edge = track.HalfWidthAt(place) - 1.5f;
-            track.Sample(place, Mathf.Clamp(side, -edge, edge), out Vector3 ground, out _);
+            float place = track.Project(new Vector3(eye.x, subject.y, eye.z), out float side, out int route), edge = track.HalfWidthAt(place, route) - 1.5f;
+            track.Sample(place, Mathf.Clamp(side, -edge, edge), route, out Vector3 ground, out _);
             Vector3 at = new Vector3(ground.x, Mathf.Max(ground.y + 1.6f, eye.y), ground.z);
             Vector3 look = subject + road * Vector3.forward * 3f + Vector3.up * 0.4f;
             Quaternion rotation = Quaternion.LookRotation(look - at);

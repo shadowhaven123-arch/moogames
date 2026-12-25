@@ -34,6 +34,8 @@ namespace Slamway
         public float Distance { get; set; }
         /// <summary>Metres right of the road's centre.</summary>
         public float Offset { get; set; }
+        /// <summary>The road it is on. Only wrecks, and vehicles caught on a road that has been replaced, are ever off the main one.</summary>
+        public int Route { get; private set; }
         public float Speed { get; set; }
         public bool Wrecked { get; private set; }
         public float WreckTime { get; private set; }
@@ -54,9 +56,10 @@ namespace Slamway
         {
             Lane = lane;
             Direction = direction;
+            Route = 0;
             Distance = distance;
             laneCentre = offset;
-            Offset = track.LaneAt(laneCentre, distance);
+            Offset = LaneOn(track, distance);
             Speed = speed;
             tuning = newTuning;
             StopGhosting();
@@ -74,10 +77,27 @@ namespace Slamway
             body.angularVelocity = Vector3.zero;
         }
 
+        /// <summary>The main road has moved, but this one carries on along the old way until it comes out of the end.</summary>
+        public void StayOn(int route) => Route = route;
+
+        /// <summary>Flattened where it stands by something falling on it.</summary>
+        public void Crush()
+        {
+            Wrecked = true;
+            Passing = false;
+            body.useGravity = true;
+            SetLayer(WreckLayer);
+            body.linearVelocity = body.linearVelocity * 0.3f + Vector3.down * 3f;
+        }
+
+        float LaneOn(TrackPath track, float distance) => Mathf.Lerp(laneCentre, Mathf.Sign(laneCentre) * TrackPath.NarrowLane, track.Squeeze(distance, Route));
+
         public void Cruise(TrackPath track, float dt)
         {
-            Distance = Mathf.Repeat(Distance + Speed * Direction * dt, track.Length);
-            Offset = track.LaneAt(laneCentre, Distance);
+            float stretch = Route > 0 ? 1f : Mathf.Max(0.5f, track.Stretch(Distance));
+            Distance = Mathf.Repeat(Distance + Speed * Direction * dt / stretch, track.Length);
+            if (Route > 0 && !track.OnBranch(Route, Distance)) Route = 0;
+            Offset = LaneOn(track, Distance);
             Pose(track, out Vector3 position, out Quaternion rotation);
             // Moving by velocity means collisions feel the vehicle's real speed.
             body.linearVelocity = (position - body.position) / dt;
@@ -90,16 +110,17 @@ namespace Slamway
         {
             WreckTime += dt;
             if (ghosted && WreckTime > 0.8f && !box.bounds.Intersects(ghosted.bounds)) StopGhosting();
-            Distance = track.Project(body.position, out float offset);
+            Distance = track.Project(body.position, out float offset, out int route);
             Offset = offset;
+            Route = route;
             Speed = 0f;
         }
 
         void Pose(TrackPath track, out Vector3 position, out Quaternion rotation)
         {
-            track.Sample(Distance, Offset, out position, out rotation);
+            track.Sample(Distance, Offset, Route, out position, out rotation);
             // Point along the lane where it bends in or out.
-            float drift = track.LaneAt(laneCentre, Distance + 5f) - track.LaneAt(laneCentre, Distance - 5f);
+            float drift = LaneOn(track, Distance + 5f) - LaneOn(track, Distance - 5f);
             if (drift != 0f) rotation *= Quaternion.Euler(0f, Mathf.Atan2(drift, 10f) * Mathf.Rad2Deg, 0f);
             if (Direction < 0) rotation *= Quaternion.Euler(0f, 180f, 0f);
         }

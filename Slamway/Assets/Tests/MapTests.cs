@@ -16,7 +16,7 @@ namespace Slamway.Tests
         // Distance, lane, speed for each picture. The first is the one the menu uses.
         static readonly Dictionary<string, float[]> Views = new Dictionary<string, float[]>
         {
-            ["MeridianCity"] = new[] { 380f, 1120f, 1620f, 1760f, 2400f, 2780f, 3230f },
+            ["MeridianCity"] = new[] { 380f, 820f, 1080f, 1560f, 1780f, 2760f, 3080f, 3700f, 4080f },
             ["SaltwindBay"] = new[] { 300f, 640f, 860f, 1250f, 2700f, 2850f, 3270f },
             ["CinderHeights"] = new[] { 290f, 120f, 640f, 1150f, 1590f, 3240f, 4060f },
             ["DrivingTest"] = new[] { 180f, 560f, 1050f, 1400f, 1900f, 2560f }
@@ -84,12 +84,23 @@ namespace Slamway.Tests
                 input.lane = lane;
                 track.Sample(60f, lane, out Vector3 p, out Quaternion r);
                 car.Teleport(p + Vector3.up * .05f, r, 70f);
-                float gone = 0f, last = 60f, end = Time.time + 110f, air = 0f, top = 0f, off = 0f, fast = 0f;
+                float gone = 0f, last = 60f, end = Time.time + 110f, air = 0f, top = 0f, off = 0f, fast = 0f, still = 0f;
+                int pillars = 0;
                 while (gone < track.Length && Time.time < end)
                 {
                     boost.SetAmount(100f);
                     float at = track.Project(car.Body.position, out float side);
                     gone += track.Gap(last, at); last = at;
+                    // This driver does not look out for pillars, so one may stop it. Nothing else ever should.
+                    still = car.Speed < 3f ? still + Time.deltaTime : 0f;
+                    if (still > 1f)
+                    {
+                        still = 0f; pillars++;
+                        string by = string.Join(",", Physics.OverlapSphere(car.Body.position + Vector3.up, 5f, 1 << 7).Select(c => c.name));
+                        jumps.Add($"lane {lane}: stopped at {at:F0} m, {side:F1} across, by {by}");
+                        Assert.IsTrue(by.Contains("Pillar") && pillars < 3, $"trapped at {at:F0} m, {side:F1} across, by {by}");
+                        car.GetComponent<TrackRespawner>().Respawn();
+                    }
                     track.Sample(at, 0f, out Vector3 road, out _);
                     float high = car.Body.position.y - road.y;
                     if (!car.Suspension.Grounded)
@@ -105,6 +116,7 @@ namespace Slamway.Tests
                     yield return null;
                 }
                 jumps.Add($"lane {lane}: {gone / track.Length:F1} laps");
+                Assert.Greater(gone, track.Length * .97f, "saw the whole lap");
             }
             Debug.Log($"[Measure] {scene} clean: highest {worst:F1} m\n[Measure]   " + string.Join("\n[Measure]   ", jumps));
             Assert.Less(worst, 4.5f, "the biggest real jump, on the test track, is 3.8 m");
@@ -201,7 +213,7 @@ namespace Slamway.Tests
             yield return Load("MeridianCity", false, true);
             foreach (Canvas c in Object.FindObjectsByType<Canvas>()) c.enabled = false;
             int n = 0;
-            foreach (float at in new[] { 1835f, 1870f, 1925f })
+            foreach (float at in new[] { 3850f, 3900f, 3985f })
             {
                 track.Sample(at, n == 2 ? 6f : 0f, out Vector3 p, out Quaternion r);
                 car.Teleport(p + Vector3.up * .05f, r * Quaternion.Euler(0f, n == 2 ? 180f : 0f, 0f), 6f);
@@ -358,10 +370,13 @@ namespace Slamway.Tests
             race.Player.Car.Input = pilot;
             race.Player.CanWreck = false;
             float end = Time.time + 75f, nextNote = 0f, still = 0f;
-            int resets = 0;
+            int resets = 0, falls = 0;
             var slow = new System.Text.StringBuilder();
             while (Time.time < end)
             {
+                // Over a ledge the game would wreck it and put it back. It cannot wreck, so that is done here.
+                track.Sample(race.Player.Distance, 0f, race.Player.Route, out Vector3 road, out _);
+                if (Mathf.Abs(race.Player.Offset) > track.HalfWidth + 1f && race.Player.Car.Body.position.y < road.y - 1f) { still = 0f; falls++; slow.Append($" [FELL at {race.Player.Distance:F0}m,{race.Player.Offset:F1}]"); race.Player.GetComponent<TrackRespawner>().Respawn(); }
                 // It cannot wreck or back up, so like a stuck person it presses reset.
                 still = race.Player.Car.Speed < 3f ? still + Time.deltaTime : 0f;
                 if (still > 2f) { still = 0f; resets++; slow.Append($" [RESET at {race.Player.Distance:F0}m,{race.Player.Offset:F1} touching {string.Join(",", System.Array.ConvertAll(Physics.OverlapBox(race.Player.transform.position + Vector3.up * .7f, new Vector3(1.4f, .5f, 3f), race.Player.transform.rotation), c => c.name))}]"); race.Player.GetComponent<TrackRespawner>().Respawn(); }
@@ -371,11 +386,50 @@ namespace Slamway.Tests
             float slowest = float.MaxValue;
             var spread = new System.Text.StringBuilder();
             foreach (Racer r in race.Racers) { if (r != race.Player) slowest = Mathf.Min(slowest, r.Progress); spread.Append($" {r.DriverName} {r.Progress:F0}"); }
-            Debug.Log($"[Measure] {scene} race after 75 s:{spread}. Wrecks:{where}. Player resets {resets}, slow at:{slow}");
+            Debug.Log($"[Measure] {scene} race after 75 s:{spread}. Wrecks:{where}. Player resets {resets}, falls {falls}, slow at:{slow}");
             Assert.LessOrEqual(resets, 2);
             Assert.Greater(slowest, track.Length * .75f, "someone got stuck");
             // The stand-in player stops dead against traffic instead of wrecking, so it may lag.
             Assert.Greater(race.Player.Progress, track.Length * .55f, "the player got stuck");
+        }
+
+        /// <summary>Hides one group of things at a time, at three places, to see what each costs to draw.</summary>
+        [UnityTest, Explicit, Timeout(400000)]
+        public IEnumerator WhatCosts([Values(false, true)] bool night)
+        {
+            if (Application.isEditor) Assert.Ignore("runs in a built player");
+            yield return Load("MeridianCity", night, true);
+            Time.captureDeltaTime = 0f;
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            Screen.SetResolution(1920, 1080, FullScreenMode.Windowed);
+            Renderer[] all = Object.FindObjectsByType<Renderer>();
+            string Path(Transform t) => t ? Path(t.parent) + "/" + t.name : "";
+            var groups = new Dictionary<string, System.Func<string, bool>>
+            {
+                ["nothing"] = p => false, ["modelled walls"] = p => p.Contains("_Modelled_"), ["all kit"] = p => p.Contains("/Buildings/"), ["grime"] = p => p.Contains("/Grime"),
+                ["detail"] = p => p.Contains("/Detail"), ["city"] = p => p.Contains("/City"), ["breakables"] = p => p.Contains("reakable"), ["landmarks"] = p => p.Contains("andmark"), ["stack"] = p => p.Contains("Stack")
+            };
+            var paths = all.Select(r => Path(r.transform)).ToArray();
+            var report = new System.Text.StringBuilder();
+            foreach (var g in groups)
+            {
+                var off = new List<Renderer>();
+                for (int i = 0; i < all.Length; i++) if (all[i] && all[i].enabled && g.Value(paths[i])) { all[i].enabled = false; off.Add(all[i]); }
+                report.Append($" | without {g.Key} ({off.Count}):");
+                foreach (float at in new[] { 60f, 1480f, 2400f })
+                {
+                    track.Sample(at, 5.6f, out Vector3 p, out Quaternion r);
+                    car.Teleport(p + Vector3.up * .05f, r, 0f);
+                    yield return new WaitForSecondsRealtime(.5f);
+                    int n = 0;
+                    float from = Time.realtimeSinceStartup;
+                    while (Time.realtimeSinceStartup - from < .8f) { n++; yield return null; }
+                    report.Append($" {(Time.realtimeSinceStartup - from) * 1000f / n:F2}");
+                }
+                foreach (Renderer r in off) if (r) r.enabled = true;
+            }
+            Debug.Log($"[Measure] ms fps cost {(night ? "night" : "day")}, {all.Length} renderers{report}");
         }
 
         [UnityTest, Timeout(400000)]
@@ -490,29 +544,22 @@ namespace Slamway.Tests
         }
 
         [UnityTest]
-        public IEnumerator CarUnderTheFlyoverStaysOnTheStreet()
+        public IEnumerator CarOnTheFlyoverStaysOnIt()
         {
             yield return Load("MeridianCity", false, true);
-            foreach (float at in new[] { 516f, 523f, 532f })
-                foreach (float offset in new[] { -13.5f, 9.5f, 12f, 14.5f })
-                {
-                    track.Sample(at, offset, out Vector3 p, out Quaternion r);
-                    float found = track.Project(p + Vector3.up * .5f, out float side);
-                    Assert.Less(Mathf.Abs(track.Gap(at, found)), 3f, $"street {at}, {offset}");
-                }
-            foreach (float at in new[] { 2456f, 2466f })
-                foreach (float offset in new[] { -11f, 0f, 11f })
+            foreach (float at in new[] { 1010f, 1085f, 1160f })
+                foreach (float offset in new[] { -6f, 0f, 6f })
                 {
                     track.Sample(at, offset, out Vector3 p, out _);
                     Assert.Less(Mathf.Abs(track.Gap(at, track.Project(p + Vector3.up * .5f, out _))), 3f, $"flyover {at}, {offset}");
                 }
-            track.Sample(505f, 12f, out Vector3 start, out Quaternion way);
-            car.Teleport(start + Vector3.up * .05f, way, 40f);
+            track.Sample(1030f, 4.5f, out Vector3 start, out Quaternion way);
+            car.Teleport(start + Vector3.up * .05f, way, 60f);
             input.followRoad = true;
-            input.lane = 12f;
-            yield return Run(1.5f);
+            input.lane = 4.5f;
+            yield return Run(1.8f);
             Assert.AreEqual(0, car.GetComponent<TrackRespawner>().RespawnCount);
-            Assert.Less(car.transform.position.y, 3f);
+            Assert.Greater(car.transform.position.y, 7.5f);
         }
 
         [UnityTest]

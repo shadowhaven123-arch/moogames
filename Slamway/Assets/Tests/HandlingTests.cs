@@ -358,6 +358,7 @@ namespace Slamway.Tests
             RenderTexture.active = target;
             var image = new Texture2D(1280, 720, TextureFormat.RGB24, false);
             image.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0);
+            Directory.CreateDirectory(Path.GetDirectoryName("TestOutput/" + name));
             File.WriteAllBytes("TestOutput/" + name + ".png", image.EncodeToPNG());
             RenderTexture.active = null;
             camera.targetTexture = null;

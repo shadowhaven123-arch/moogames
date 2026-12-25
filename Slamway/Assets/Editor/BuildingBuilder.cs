@@ -23,6 +23,14 @@ namespace Slamway.EditorTools
 
         public void Build()
         {
+            if (map.Kit)
+            {
+                var kit = new KitBuilder(w);
+                kit.Build();
+                Made = kit.Made;
+                Park();
+                return;
+            }
             if (map.City)
             {
                 foreach (int side in new[] { -1, 1 }) AlongRoute(side);

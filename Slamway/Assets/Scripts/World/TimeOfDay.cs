@@ -98,9 +98,9 @@ namespace Slamway
             if (water) water.SetTextureOffset("_BaseMap", waterDrift * Time.time);
             if (tunnels.Length == 0 || !Camera.main) return;
             // Daylight can't reach far into a tunnel.
-            float at = track.Project(Camera.main.transform.position, out float side), inside = 0f;
+            float at = track.Project(Camera.main.transform.position, out float side, out int route), inside = 0f;
             foreach (Vector2 t in tunnels)
-                if (Mathf.Abs(side) < 16f) inside = Mathf.Max(inside, Mathf.Min(Mathf.InverseLerp(t.x - 8f, t.x + 25f, at), Mathf.InverseLerp(t.y + 8f, t.y - 25f, at)));
+                if (route == 0 && Mathf.Abs(side) < 16f) inside = Mathf.Max(inside, Mathf.Min(Mathf.InverseLerp(t.x - 8f, t.x + 25f, at), Mathf.InverseLerp(t.y + 8f, t.y - 25f, at)));
             if (Mathf.Abs(inside - cover) < .004f) return;
             cover = inside;
             Ambient(Mathf.Lerp(1f, tunnelLight, cover));

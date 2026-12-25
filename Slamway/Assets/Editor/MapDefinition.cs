@@ -16,6 +16,30 @@ namespace Slamway.EditorTools
         public struct Row { public float Start; public int Count; public float Spacing; public bool Deck; public Row(float start, int count, float spacing, bool deck) { Start = start; Count = count; Spacing = spacing; Deck = deck; } }
         public struct Ledge { public float From, To; public int Side; public float Floor; public Ledge(float from, float to, int side, float floor) { From = from; To = to; Side = side; Floor = floor; } }
         public enum Plant { Leafy, Palm }
+        public enum Way { GoodsYard, Arcade, PowerStation }
+        /// <summary>
+        /// Another way round part of the lap. It leaves the main road at From on one side and comes back at To, going
+        /// round the corners in between. A detour starts shut, down the middle of the road, and takes over for good.
+        /// </summary>
+        public class Branch
+        {
+            public string Name; public Way Look; public float From, To, Half; public int Side; public Corner[] Corners; public bool Detour; public float Appeal = .35f;
+            public Row[] Pillars = new Row[0];
+        }
+        /// <summary>A part of town, from here to the start of the next: how tall it is, and how common each building style is.</summary>
+        public struct District
+        {
+            public string Name; public float From; public Vector2Int Floors, Tall; public float[] Mix;
+            /// <summary>Mix is finance glass, limestone, tenement brick, precast concrete, warehouse.</summary>
+            public District(string name, float from, int low, int high, int tallLow, int tallHigh, params float[] mix) { Name = name; From = from; Floors = new Vector2Int(low, high); Tall = new Vector2Int(tallLow, tallHigh); Mix = mix; }
+        }
+        public struct Landmark
+        {
+            public string Model; public float X, Z, Turn, Clear;
+            public Landmark(string model, float x, float z, float turn, float clear) { Model = model; X = x; Z = z; Turn = turn; Clear = clear; }
+        }
+        /// <summary>Somewhere built for wrecking people, marked a good way before it.</summary>
+        public struct Zone { public string Name; public float From, To; public Zone(string name, float from, float to) { Name = name; From = from; To = to; } }
 
         public string Scene, Title, Blurb;
         public Corner[] Corners;
@@ -32,6 +56,16 @@ namespace Slamway.EditorTools
         public Vector2[] Barriers = new Vector2[0];
         /// <summary>From, to: places with one lane each way. The road eases in and out of them over World.TaperLength.</summary>
         public Vector2[] Squeezes = new Vector2[0];
+        /// <summary>From, to, and middle to kerb: places wider than the usual six lanes.</summary>
+        public Vector3[] Wides = new Vector3[0];
+        public Branch[] Branches = new Branch[0];
+        public District[] Districts = new District[0];
+        public Landmark[] Landmarks = new Landmark[0];
+        public Zone[] Zones = new Zone[0];
+        /// <summary>Uses the modelled building kit, breakable street furniture and grime. The other maps still use plain boxes.</summary>
+        public bool Kit;
+        /// <summary>The chimney: where it stands, which way it falls (degrees), and the stretch of road where boost brings it down.</summary>
+        public Vector4 Stack; public Vector2 StackZone;
         /// <summary>From, to, for a railway above the middle of the road.</summary>
         public Vector2 Railway;
         /// <summary>City streets have pavements, side streets and shops. Otherwise it is a highway through open ground.</summary>
@@ -74,23 +108,56 @@ namespace Slamway.EditorTools
             fogDensity = fog, exposure = .75f, lit = true, wet = wet
         };
 
+        /// <summary>True within some metres of the line from a to b.</summary>
+        static bool Between(float x, float z, float ax, float az, float bx, float bz, float metres)
+        {
+            Vector2 a = new Vector2(ax, az), way = new Vector2(bx, bz) - a, p = new Vector2(x, z) - a;
+            return (p - way * Mathf.Clamp01(Vector2.Dot(p, way) / way.sqrMagnitude)).sqrMagnitude < metres * metres;
+        }
+
         // ------------------------------------------------ the maps
         public static MapDefinition[] All() => new[] { Meridian(), Saltwind(), Cinder(), Homestretch() };
 
         static MapDefinition Meridian() => new MapDefinition
         {
-            Scene = "MeridianCity", Title = "MERIDIAN CITY", Blurb = "Skyscraper canyons, a flyover and a tunnel",
-            Corners = new[] { new Corner(0, -380, 110), new Corner(0, 100, 400), new Corner(70, 480, 400), new Corner(70, 850, 110), new Corner(480, 850, 110), new Corner(480, 230, 115),
-                new Corner(120, 230, 350), new Corner(-180, 300, 350), new Corner(-450, 300, 115), new Corner(-450, -380, 110) },
-            Heights = new[] { V(0, 0), V(1556, 0), V(1668, -8), V(1786, -8), V(1898, 0), V(2136, 0), V(2300, 9.5f), V(2560, 9.5f), V(2726, 0), V(3040, 0), V(3220, 5), V(3450, 0) },
-            Land = new[] { V(1550, 0), V(1904, 0), V(2130, 0), V(2732, 0) },
-            // The first pair holds up the flyover where the route crosses itself.
-            Pillars = new[] { new Row(511, 2, 24, false), new Row(3270, 4, 16, true) },
-            Barriers = new[] { new Vector2(600, 690), new Vector2(3680, 3860) },
-            // A tight street between the towers, and the flyover.
-            Squeezes = new[] { new Vector2(640, 900), new Vector2(2215, 2555) },
-            Floors = new Vector2Int(7, 22), TallFloors = new Vector2Int(24, 62), Mix = new[] { 3f, 3f, 1f, .4f }, Seed = 5, SideStreets = 135f,
-            Day = ClearDay(52, 152, "FFF1DC", 2.6f, "2F62A8", "B4C6D4", .42f), Night = CityNight("05070F", "3A2A2C", "9DB4E8", true, .0011f)
+            Scene = "MeridianCity", Title = "MERIDIAN CITY", Blurb = "Six districts, two shortcuts and a chimney waiting to come down",
+            Corners = new[] { new Corner(0, -640, 105), new Corner(0, 200, 380), new Corner(400, 590, 240), new Corner(470, 980, 105), new Corner(1060, 900, 260), new Corner(1110, 470, 240),
+                new Corner(900, 130, 230), new Corner(930, -330, 105), new Corner(560, -330, 220), new Corner(330, -610, 190) },
+            // Flyover over the rail yard, the hill through Old Town, the tunnel, and a last crest before the line.
+            Heights = new[] { V(0, 0), V(872, 0), V(1010, 8.5f), V(1165, 8.5f), V(1325, 0), V(2650, 0), V(2805, 6), V(2990, 0), V(3640, 0), V(3752, -8), V(3868, -8), V(3980, 0), V(4040, 0), V(4150, 4.5f), V(4270, 0), V(4500, 0) },
+            Land = new[] { V(868, 0), V(1330, 0), V(3634, 0), V(3986, 0) },
+            Pillars = new[] { new Row(318, 4, 20, true), new Row(3762, 4, 24, false) },
+            Barriers = new[] { new Vector2(4170, 4300) },
+            Squeezes = new[] { new Vector2(985, 1160), new Vector2(2730, 2905) },
+            Wides = new[] { new Vector3(440, 640, 17), new Vector3(3040, 3130, 16), new Vector3(4030, 4130, 16) },
+            Branches = new[]
+            {
+                new Branch { Name = "Goods Yard", Look = Way.GoodsYard, From = 1390, To = 1800, Side = 1, Half = 4.6f, Appeal = .38f, Corners = new[] { new Corner(536, 884, 170) } },
+                new Branch { Name = "Arcade", Look = Way.Arcade, From = 3150, To = 3625, Side = 1, Half = 4.4f, Appeal = .34f, Corners = new[] { new Corner(836, -250, 170) } },
+                new Branch { Name = "Power Station", Look = Way.PowerStation, From = 1892, To = 2630, Side = -1, Half = 9.5f, Detour = true, Corners = new[] { new Corner(905, 976, 170), new Corner(1148, 966, 150), new Corner(1150, 600, 260) },
+                    Pillars = new[] { new Row(2130, 4, 20, false) } }
+            },
+            Stack = new Vector4(904, 946, 244, 96), StackZone = V(1712, 1870),
+            Districts = new[]
+            {
+                new District("Finance Avenue", 0, 9, 24, 28, 62, 4, 3, 0, 1.4f, 0), new District("Rail Yards", 860, 4, 9, 9, 24, .3f, .6f, 2, 3, 3),
+                new District("The Stacks", 1540, 2, 6, 5, 14, 0, .2f, 1.4f, 1.6f, 6), new District("Old Town", 2440, 4, 8, 7, 16, 0, 2.2f, 5, .4f, .5f),
+                new District("Exchange Square", 2990, 7, 15, 16, 40, 1.2f, 4, .6f, 2, 0), new District("Westgate", 3680, 5, 12, 12, 30, .8f, 1.4f, 2.4f, 3, .3f)
+            },
+            Landmarks = new[]
+            {
+                new Landmark("MeridianTower", 4, 470, 0, 34), new Landmark("Gasholder", 512, 1098, 0, 36), new Landmark("PowerStation", 1210, 850, 270, 60),
+                new Landmark("ClockTower", 818, -28, 30, 21), new Landmark("ExchangeDome", 322, -372, 84, 38)
+            },
+            // Low ground between the end of each straight and its landmark, or the street's own buildings would hide it.
+            Open = (x, z) => Between(x, z, 452, 882, 512, 1098, 30) || Between(x, z, 906, 917, 1210, 850, 34) || Between(x, z, 939, 193, 818, -28, 20) || Between(x, z, 664, -330, 322, -372, 34),
+            Zones = new[]
+            {
+                new Zone("Metro columns", 300, 395), new Zone("Pylon bridge", 960, 1180), new Zone("Old Town squeeze", 2700, 2930), new Zone("Tunnel columns", 3745, 3850), new Zone("Westgate walls", 4160, 4310)
+            },
+            Kit = true,
+            Floors = new Vector2Int(7, 22), TallFloors = new Vector2Int(20, 52), Mix = new[] { 3f, 3f, 1f, .4f }, Seed = 5, SideStreets = 150f,
+            Day = Smog(), Night = CityNight("05070F", "3A2A2C", "9DB4E8", true, .0011f)
         };
 
         static MapDefinition Saltwind() => new MapDefinition
@@ -141,6 +208,15 @@ namespace Slamway.EditorTools
             Floors = new Vector2Int(3, 7), TallFloors = new Vector2Int(8, 20), Mix = new[] { .3f, .8f, 5f, .6f }, Seed = 21, SideStreets = 120f,
             Day = Overcast(), Night = CityNight("070A12", "33302F", "A8B8D8", true, .0016f)
         };
+
+        /// <summary>Late sun through city haze: hard shadows near by, towers fading out behind.</summary>
+        static LightLook Smog()
+        {
+            LightLook look = ClearDay(38, 148, "FFDDB4", 3f, "4C6A8E", "B4B1A6", .7f);
+            look.fogDensity = .00108f; look.cloudShade = C("7F8488"); look.cloudLight = C("EFE6D8");
+            look.ambientSky = C("A6B0BC", 2f); look.ambientSide = C("A8A49B", 1.45f); look.ambientGround = C("7A7164", 1.2f);
+            return look;
+        }
 
         static LightLook Overcast()
         {

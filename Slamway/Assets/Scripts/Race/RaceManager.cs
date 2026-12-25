@@ -233,11 +233,12 @@ namespace Slamway
             float best = 5.625f, bestRoom = -1f;
             foreach (float lane in new[] { 5.625f, 9.375f, 1.875f })
             {
+                if (lane > track.HalfWidthAt(place) - 1.3f) continue; // that would be in the wall
                 float room = 100f;
                 foreach (TrafficVehicle v in traffic.Active)
-                    if (Mathf.Abs(v.Offset - lane) < 2.5f) room = Mathf.Min(room, Mathf.Abs(track.Gap(place, v.Distance)));
+                    if (v.Route == 0 && Mathf.Abs(v.Offset - lane) < 2.5f) room = Mathf.Min(room, Mathf.Abs(track.Gap(place, v.Distance)));
                 foreach (Racer r in racers)
-                    if (r != self && r.gameObject.activeSelf && Mathf.Abs(r.Offset - lane) < 2.2f) room = Mathf.Min(room, Mathf.Abs(track.Gap(place, r.Distance)));
+                    if (r != self && r.gameObject.activeSelf && r.Route == 0 && Mathf.Abs(r.Offset - lane) < 2.2f) room = Mathf.Min(room, Mathf.Abs(track.Gap(place, r.Distance)));
                 if (room > bestRoom + 5f) { bestRoom = room; best = lane; }
             }
             return best;

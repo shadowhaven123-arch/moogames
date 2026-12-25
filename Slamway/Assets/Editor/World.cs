@@ -22,6 +22,8 @@ namespace Slamway.EditorTools
         public readonly MapDefinition Map;
         public readonly RoadLayout Road;
         public readonly TrackPath Path;
+        /// <summary>The other ways round, in the same order as on the path.</summary>
+        public readonly BranchLayout[] Branches;
         public readonly Transform Root;
         public readonly System.Random Random;
         public readonly MeshBatch Batch = new MeshBatch(), Small = new MeshBatch(), Solid = new MeshBatch(), Walls = new MeshBatch();
@@ -42,9 +44,9 @@ namespace Slamway.EditorTools
         Vector2 markFrom;
         Rect box;
 
-        public World(MapDefinition map, RoadLayout road, TrackPath path, Transform root)
+        public World(MapDefinition map, RoadLayout road, TrackPath path, Transform root, BranchLayout[] branches = null)
         {
-            Map = map; Road = road; Path = path; Root = root;
+            Map = map; Road = road; Path = path; Root = root; Branches = branches ?? new BranchLayout[0];
             Random = new System.Random(map.Seed);
             Count = road.Points.Length;
             Step = road.Length / Count;
@@ -64,6 +66,22 @@ namespace Slamway.EditorTools
                 float left = Tunnel(i) || Cut(i) ? 28f : Raised(i) ? 16.5f : WallAt(i, -1) + Furniture;
                 for (float s = -left; s <= reach; s += 1.4f) MarkSpot(Beside(i, s), Raised(i) ? Side : Route);
             }
+            foreach (BranchLayout b in Branches)
+                for (int i = 0; i < b.Points.Length; i++)
+                    for (float s = -b.Reach; s <= b.Reach; s += 1.4f) MarkSpot(b.Points[i] + b.Rights[i] * s, Route);
+            foreach (MapDefinition.Landmark l in map.Landmarks)
+                for (float x = -l.Clear; x <= l.Clear; x += 2f) for (float z = -l.Clear; z <= l.Clear; z += 2f) MarkSpot(new Vector3(l.X + x, 0f, l.Z + z), Building);
+            if (map.StackZone.y > 0f)
+                for (float z = -10f; z <= map.Stack.w + 8f; z += 1.4f) for (float x = -11f; x <= 11f; x += 1.4f)
+                    MarkSpot(new Vector3(map.Stack.x, 0f, map.Stack.y) + Quaternion.Euler(0f, map.Stack.z, 0f) * new Vector3(x, 0f, z), Building);
+        }
+
+        /// <summary>True where the falling chimney stands or lands.</summary>
+        public bool UnderStack(Vector3 p, float margin = 0f)
+        {
+            if (Map.StackZone.y <= 0f) return false;
+            Vector3 d = Quaternion.Euler(0f, -Map.Stack.z, 0f) * (p - new Vector3(Map.Stack.x, p.y, Map.Stack.y));
+            return Mathf.Abs(d.x) < 11f + margin && d.z > -10f - margin && d.z < Map.Stack.w + 8f + margin;
         }
 
         readonly Dictionary<(int, int), bool> far = new Dictionary<(int, int), bool>();
@@ -113,6 +131,7 @@ namespace Slamway.EditorTools
                 foreach (Vector2 s in map.Squeezes)
                     squeeze = Mathf.Max(squeeze, Mathf.SmoothStep(0f, 1f, 1f - Mathf.Max(s.x - at, at - s.y, 0f) / TaperLength));
                 widths[i] = Mathf.Lerp(HalfWidth, TrackPath.NarrowHalf, squeeze);
+                foreach (Vector3 s in map.Wides) widths[i] += (s.z - HalfWidth) * Mathf.SmoothStep(0f, 1f, 1f - Mathf.Max(s.x - at, at - s.y, 0f) / 45f);
             }
             return widths;
         }
@@ -142,6 +161,36 @@ namespace Slamway.EditorTools
             }
         }
         public float WallAt(int i, int side) => walls[side < 0 ? 0 : 1][Wrap(i)];
+
+        /// <summary>True on the roadway of a branch, where the main road's walls and pavements have to make way.</summary>
+        public bool InBranch(Vector3 p, float margin = 0f)
+        {
+            foreach (BranchLayout b in Branches) if (b.Covers(p, margin)) return true;
+            return false;
+        }
+        /// <summary>True where a branch passes through the edge of the main road.</summary>
+        public bool Opens(int i, int side, float extra = 0f)
+        {
+            if (Branches.Length == 0) return false;
+            var key = (Wrap(i), side, extra);
+            if (!openings.TryGetValue(key, out bool open)) openings[key] = open = InBranch(Beside(i, side * (WallAt(i, side) + .3f)), extra);
+            return open;
+        }
+        readonly Dictionary<(int, int, float), bool> openings = new Dictionary<(int, int, float), bool>();
+        /// <summary>True on the main road, between its walls.</summary>
+        public bool OnMain(Vector3 p, float margin = 0f)
+        {
+            int i = Nearest(p, out float side);
+            Vector3 d = p - Point(i);
+            float across = Vector3.Dot(d, FlatRight(i)), along = Vector3.Dot(d, Forward(i));
+            return Mathf.Abs(along) < 7f && Mathf.Abs(across) < WallAt(i, across < 0f ? -1 : 1) + margin;
+        }
+        public MapDefinition.District DistrictAt(float at)
+        {
+            MapDefinition.District found = Map.Districts[Map.Districts.Length - 1];
+            foreach (MapDefinition.District d in Map.Districts) if (at >= d.From) found = d;
+            return found;
+        }
 
         // ------------------------------------------------ land
         void MakeLand()
@@ -201,6 +250,7 @@ namespace Slamway.EditorTools
             else if (reach < WallAt(near, side < 0f ? -1 : 1) + Furniture + 6f) result -= Raised(near) ? .12f : Map.City ? .45f : 1.5f;
             else result -= Map.City ? .14f : .3f;
             if (!Raised(near) && reach < 23f) result = Mathf.Min(result, LowestNear(near) - .45f);
+            foreach (BranchLayout b in Branches) if (b.Near(p, b.Reach + 7f, out int spot)) result = Mathf.Min(result, b.Points[spot].y - .45f);
             return result;
         }
 

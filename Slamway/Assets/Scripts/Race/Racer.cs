@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Slamway
 {
-    public enum WreckCause { Wall, Pillar, Traffic, Ledge, Slam, Wreckage }
+    public enum WreckCause { Wall, Pillar, Traffic, Ledge, Slam, Wreckage, Rubble }
 
     /// <summary>
     /// One car in the race. Tracks progress, who hit it last, and whether it is wrecked. This is where a
@@ -45,6 +45,8 @@ namespace Slamway
         public bool IsGhost => ghostTimer > 0f;
         public float Distance { get; private set; }
         public float Offset { get; private set; }
+        /// <summary>The road it is on: 0 is the main one, others are branches.</summary>
+        public int Route { get; private set; }
         /// <summary>Metres raced since the start line. Negative on the grid.</summary>
         public float Progress { get; private set; }
         public int Takedowns { get; private set; }
@@ -81,8 +83,9 @@ namespace Slamway
 
         void Locate()
         {
-            Distance = track.Project(Car.Body.position, out float offset);
+            Distance = track.Project(Car.Body.position, out float offset, out int route);
             Offset = offset;
+            Route = route;
         }
 
         void FixedUpdate()
@@ -100,7 +103,7 @@ namespace Slamway
             {
                 if (launchSpeed > 0f && Offset * pillarSide > 2.7f)
                 {
-                    track.Sample(Distance, 0f, out _, out Quaternion road);
+                    track.Sample(Distance, 0f, Route, out _, out Quaternion road);
                     Vector3 v = Quaternion.Inverse(road) * Car.Body.linearVelocity;
                     Car.Body.linearVelocity = road * new Vector3(v.x * 0.4f, v.y, launchSpeed);
                     launchSpeed = 0f;
@@ -115,7 +118,7 @@ namespace Slamway
                 if (race.Overlapping(this)) ghostTimer = 0.1f; else SetGhost(false);
             }
 
-            track.Sample(Distance, 0f, out Vector3 centre, out _);
+            track.Sample(Distance, 0f, Route, out Vector3 centre, out _);
             bool overEdge = Mathf.Abs(Offset) > track.HalfWidth + 1f && Car.Body.position.y < centre.y - 1f;
             if (overEdge && canWreck) { Wreck(LastHitter, WreckCause.Ledge); return; }
 
@@ -191,7 +194,7 @@ namespace Slamway
             normal.Normalize();
             // The contact normal is square to whichever car is angled, which would blame the wrong driver in a
             // side hit. So judge side hits straight across the road: whoever is moving sideways is attacking.
-            track.Sample(Distance, 0f, out _, out Quaternion road);
+            track.Sample(Distance, 0f, Route, out _, out Quaternion road);
             Vector3 beside = Vector3.ProjectOnPlane(road * Vector3.right, Vector3.up).normalized;
             float facing = Vector3.Dot(normal, beside);
             if (Mathf.Abs(facing) > 0.6f) normal = beside * Mathf.Sign(facing);
@@ -250,7 +253,7 @@ namespace Slamway
             if (wreckSmoke) wreckSmoke.Play();
 
             // Fling it back into view, spinning.
-            track.Sample(Distance, 0f, out _, out Quaternion road);
+            track.Sample(Distance, 0f, Route, out _, out Quaternion road);
             Vector3 ahead = road * Vector3.forward;
             ahead *= Mathf.Sign(Vector3.Dot(ahead, Car.TravelDirection));
             Vector3 along = ahead * (Mathf.Max(Car.Speed, 30f) * 0.72f);

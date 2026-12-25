@@ -119,6 +119,10 @@ namespace Slamway
             Burn(dt);
         }
 
+        /// <summary>Bold ones take a shortcut more often. Nobody breaks off a fight for one.</summary>
+        protected override bool Tempted(TrackPath.Branch way) =>
+            Phase == AttackPhase.None && !self.WaitingAhead && Random.value < way.appeal * Mathf.Clamp(70f / Mathf.Max(1f, style.oncomingCost), .6f, 1.6f);
+
         // ------------------------------------------------ racing
         void Pace(float dt)
         {
@@ -173,7 +177,7 @@ namespace Slamway
             bool dare = Random.value < tuning.driftDare; // now and then somebody goes for a drifting player
             foreach (Racer other in race.Racers)
             {
-                if (other == self || other.IsWrecked || other.IsGhost) continue;
+                if (other == self || other.IsWrecked || other.IsGhost || other.Route != Route) continue;
                 if (other.IsPlayer && (other.Car.Drift.IsDrifting && !dare || race.RaceTime - race.LastAttackOnPlayer < (race.RoadRage ? tuning.rageBreather : tuning.playerBreather))) continue;
                 float gap = self.GapTo(other);
                 if (Mathf.Abs(gap) > tuning.attackRange) continue;
@@ -216,7 +220,7 @@ namespace Slamway
         {
             foreach (Racer other in race.Racers)
             {
-                if (other == self || other.IsPlayer || other.IsWrecked || other.IsGhost || Mathf.Abs(other.GapTo(target)) > tuning.attackRange) continue;
+                if (other == self || other.IsPlayer || other.IsWrecked || other.IsGhost || other.Route != Route || Mathf.Abs(other.GapTo(target)) > tuning.attackRange) continue;
                 if (!other.TryGetComponent(out RivalDriver friend) || !friend.isActiveAndEnabled || friend.Phase != AttackPhase.None) continue;
                 friend.Attack(target, RivalMove.SideSlam, -shoveSide);
                 Pincers++;
@@ -243,13 +247,14 @@ namespace Slamway
             float speed = Mathf.Max(20f, who.Car.Speed), reach = speed * tuning.foresight, worst = 0f;
             float room = WallRoom(who, side);
             worst = room > 19f ? DropBeside(who, side) ? 1.6f : 0f : Mathf.InverseLerp(9f, 2f, room);
-            foreach (float pillar in track.Pillars)
+            foreach (float pillar in track.PillarsOn(who.Route))
             {
                 float gap = track.Gap(who.Distance, pillar), across = -who.Offset * side;
                 if (gap > speed * 0.35f && gap < reach && across > 1f && across < 7f) worst = Mathf.Max(worst, 1.5f);
             }
             foreach (TrafficVehicle v in traffic.Active)
             {
+                if (v.Route != who.Route) continue;
                 float across = (v.Offset - who.Offset) * side;
                 if (across < 1.4f || across > 6.5f) continue;
                 float meet = track.Gap(who.Distance, v.Distance) / Mathf.Max(8f, speed - v.Speed * v.Direction);
@@ -260,7 +265,7 @@ namespace Slamway
 
         Vector3 Ahead(Racer who, float offset, out Vector3 right)
         {
-            track.Sample(who.Distance + who.Car.Speed * 0.8f, offset, out Vector3 at, out Quaternion way);
+            track.Sample(who.Distance + who.Car.Speed * 0.8f, offset, who.Route, out Vector3 at, out Quaternion way);
             right = way * Vector3.right;
             return at + Vector3.up * 0.7f;
         }
@@ -274,7 +279,7 @@ namespace Slamway
 
         bool DropBeside(Racer who, float side)
         {
-            float edge = track.HalfWidthAt(who.Distance + who.Car.Speed * 0.8f);
+            float edge = track.HalfWidthAt(who.Distance + who.Car.Speed * 0.8f, who.Route);
             if (edge - who.Offset * side > 11f) return false;
             Vector3 beyond = Ahead(who, side * (edge + 3f), out _);
             return !Physics.Raycast(beyond, Vector3.down, 3f, RoadMask);
@@ -284,7 +289,7 @@ namespace Slamway
         void Plan()
         {
             float left = Danger(target, -1f), right = Danger(target, 1f), across = target.Offset - Offset;
-            float edge = track.HalfWidthAt(target.Distance) - 1.2f;
+            float edge = track.HalfWidthAt(target.Distance, target.Route) - 1.2f;
             // Somewhere to stand is needed on the other side of the target.
             bool canLeft = target.Offset + 3.2f < edge, canRight = target.Offset - 3.2f > -edge;
             if (!sideForced)
@@ -303,7 +308,7 @@ namespace Slamway
             phaseTimer += dt;
             float gap = self.GapTo(target);
             bool spared = target.IsPlayer && target.Car.Drift.IsDrifting && Phase == AttackPhase.LiningUp && Random.value > Mathf.Pow(tuning.driftDare, dt); // most lose their nerve
-            bool far = Mathf.Abs(gap) > tuning.attackRange * 1.5f, gone = target.IsWrecked || target.IsGhost;
+            bool far = Mathf.Abs(gap) > tuning.attackRange * 1.5f, gone = target.IsWrecked || target.IsGhost || target.Route != Route;
             if (gone || spared || far) { if (Phase != AttackPhase.Strike) GaveUp[gone ? 0 : spared ? 1 : 2]++; EndAttack(); return; }
 
             if (Phase == AttackPhase.LiningUp)

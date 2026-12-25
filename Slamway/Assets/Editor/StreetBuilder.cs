@@ -181,7 +181,7 @@ namespace Slamway.EditorTools
             const float strip = 1.95f, full = World.HalfWidth;
             for (int i = 0; i < w.Count; i++)
             {
-                float ea = w.EdgeAt(i), eb = w.EdgeAt(i + 1);
+                float wa = w.EdgeAt(i), wb = w.EdgeAt(i + 1), ea = Mathf.Min(wa, full), eb = Mathf.Min(wb, full);
                 Vector3 pa = P(i), pb = P(i + 1), ra = R(i), rb = R(i + 1), up = Vector3.Cross(pb - pa, ra).normalized;
                 float va = i * w.Step * along, vb = (i + 1) * w.Step * along;
                 Material skin = Mathf.Max(ea, eb) < TrackPath.NarrowHalf + .3f ? Surfaces.RoadPlain : Surfaces.Road;
@@ -197,6 +197,14 @@ namespace Slamway.EditorTools
                 Piece(-ia, 0f, -ib, 0f, -ia, 0f, -ib, 0f);
                 Piece(0f, ia, 0f, ib, 0f, ia, 0f, ib);
                 Piece(ia, ea, ib, eb, full - strip, full, full - strip, full);
+                // Wider than the picture: plain tarmac outside the edge lines.
+                if (Mathf.Max(wa, wb) < full + .02f) continue;
+                Vector2 G(Vector3 p) => new Vector2(p.x, p.z);
+                foreach (int s in new[] { -1, 1 })
+                {
+                    Vector3 a0 = pa + ra * (s * ea), a1 = pa + ra * (s * wa), b0 = pb + rb * (s * eb), b1 = pb + rb * (s * wb);
+                    if (s > 0) w.Batch.Quad(street, a0, b0, b1, a1, G(a0), G(b0), G(b1), G(a1), up); else w.Batch.Quad(street, a1, b1, b0, a0, G(a1), G(b1), G(b0), G(a0), up);
+                }
             }
         }
 
@@ -213,14 +221,14 @@ namespace Slamway.EditorTools
             {
                 float l = w.WallAt(i, -1), r = w.WallAt(i, 1);
                 float e = w.EdgeAt(i);
-                float hl = w.Mouth(i, -1) || l - e < .6f ? 0f : World.Kerb, hr = w.Mouth(i, 1) || r - e < .6f ? 0f : World.Kerb;
+                float hl = w.Mouth(i, -1) || w.Opens(i, -1) || l - e < .6f ? 0f : World.Kerb, hr = w.Mouth(i, 1) || w.Opens(i, 1) || r - e < .6f ? 0f : World.Kerb;
                 return !map.City ? new[] { V(-e, 0), V(e, 0) }
                     : new[] { V(-Mathf.Max(l, e + .52f), hl), V(-e - .5f, hl), V(-e, 0), V(e, 0), V(e + .5f, hr), V(Mathf.Max(r, e + .52f), hr) };
             }
             Sweep(any, Shape, null, 1f, w.Solid);
             // Walls collide much higher than they look, so a hop can't clear them.
             foreach (int side in new[] { -1, 1 })
-                Sweep(any, i => w.Ledge(i, side) ? null : Face(side, V(w.WallAt(i, side), -1f), V(w.WallAt(i, side), WallHeight)), null, 1f, w.Walls);
+                Sweep(any, i => w.Ledge(i, side) || w.Opens(i, side) && w.Opens(i - 1, side) && w.Opens(i + 1, side) ? null : Face(side, V(w.WallAt(i, side), -1f), V(w.WallAt(i, side), WallHeight)), null, 1f, w.Walls);
         }
 
         // ------------------------------------------------ edges of the road
@@ -234,7 +242,8 @@ namespace Slamway.EditorTools
             bool Mouth(int i) => map.City && w.Mouth(i, side);
             // Where a street carries straight on at a bend, glowing arrows close it off instead of concrete.
             bool TurnMouth(int i) => map.City && w.Mouth(i, side, 0f, true);
-            bool Walk(int i) => Plain(i) && !Mouth(i);
+            bool Open(int i) => w.Opens(i, side);
+            bool Walk(int i) => Plain(i) && !Mouth(i) && !Open(i);
             float High(int i) => Mouth(i) || w.WalkAt(i, side) < .6f ? 0f : World.Kerb;
             float Out(int i) => w.WallAt(i, side) + World.Furniture + .4f;
 
@@ -255,10 +264,10 @@ namespace Slamway.EditorTools
                 });
             }
 
-            bool Blocked(int i) => !w.Ledge(i, side) && !w.Cut(i) && (!TurnMouth(i) || w.Raised(i)) && (map.City ? w.WalkAt(i, side) < 3.2f || Mouth(i) || w.Raised(i) : w.Raised(i) || NearPillars(i));
+            bool Blocked(int i) => !w.Ledge(i, side) && !Open(i) && !w.Cut(i) && (!TurnMouth(i) || w.Raised(i)) && (map.City ? w.WalkAt(i, side) < 3.2f || Mouth(i) || w.Raised(i) : w.Raised(i) || NearPillars(i));
             Sweep(concrete, i =>
             {
-                if (!Touch(Blocked, i) || w.Ledge(i, side) || (TurnMouth(i) && !w.Raised(i))) return null;
+                if (!Touch(Blocked, i) || Open(i) || w.Ledge(i, side) || (TurnMouth(i) && !w.Raised(i))) return null;
                 float x = w.WallAt(i, side) + .01f, y = High(i);
                 var shape = new Vector2[Jersey.Length];
                 for (int k = 0; k < shape.Length; k++) shape[k] = Jersey[k] + V(x, y);
@@ -268,7 +277,7 @@ namespace Slamway.EditorTools
             {
                 // Pavement railings.
                 bool Railed(int i) => Walk(i) && !Blocked(i);
-                foreach (float y in new[] { .35f, 1.02f }) Sweep(black, i => Touch(Railed, i) && !Mouth(i) ? Mirror(side, Bar(w.WallAt(i, side) + .12f, y + World.Kerb, .05f, .06f)) : null, null, 1f, w.Small);
+                foreach (float y in new[] { .35f, 1.02f }) Sweep(black, i => Touch(Railed, i) && !Mouth(i) && !Open(i) ? Mirror(side, Bar(w.WallAt(i, side) + .12f, y + World.Kerb, .05f, .06f)) : null, null, 1f, w.Small);
                 for (int i = 0; i < w.Count; i++)
                     if (Railed(i)) Post(i, side, w.WallAt(i, side) + .12f, 1.1f, .045f, black);
             }
@@ -544,7 +553,7 @@ namespace Slamway.EditorTools
             int every = Mathf.RoundToInt(LampSpacing / w.Step);
             for (int n = 0, i = 4; i < w.Count - 2; i += every, n++)
             {
-                bool Bad(int s) => w.Ledge(i, s, 4f) || w.Cut(i) || (map.City && w.Mouth(i, s, 1f));
+                bool Bad(int s) => w.UnderStack(w.Beside(i, s * w.WallAt(i, s)), 3f) || w.Ledge(i, s, 4f) || w.Opens(i, s, 2f) || w.Cut(i) || (map.City && w.Mouth(i, s, 1f));
                 // City streets are lit from both pavements, other roads from alternate sides.
                 int first = n % 2 == 0 ? 1 : -1;
                 if (!map.City && Bad(first)) first = -first;
@@ -553,6 +562,8 @@ namespace Slamway.EditorTools
                 if (Bad(side)) continue;
                 float x = w.WallAt(i, side) + (w.Raised(i) ? .35f : map.City ? .9f : 1.6f);
                 Vector3 foot = w.Point(i) + w.FlatRight(i) * (side * x);
+                // A bracket where the post meets the top of the barrier.
+                if (w.Raised(i)) w.Small.Box(black, foot + Vector3.up * .92f, Quaternion.LookRotation(w.FlatRight(i) * side), new Vector3(.44f, .5f, .5f), "");
                 LampPost(foot, -w.FlatRight(i) * side, map.City ? 4.2f : 3f, map.City && map.Pastel ? White : Sodium);
                 }
             }

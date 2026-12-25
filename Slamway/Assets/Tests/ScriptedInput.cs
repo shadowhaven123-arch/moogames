@@ -11,6 +11,8 @@ namespace Slamway.Tests
         public bool followRoad, allowDrift = true;
         [Tooltip("Slow down: no way past the traffic yet.")]
         public bool trapped;
+        [Tooltip("The branch to take when it comes up, or 0 to stay on the main road.")]
+        public int route;
         public float lane = 3f;
         public TrackPath track;
         public CarController car;
@@ -28,10 +30,15 @@ namespace Slamway.Tests
         void Update()
         {
             if (!followRoad) return;
-            float here = track.Project(car.transform.position, out _);
-            float reach = 10f + car.Speed * 0.5f;
-            float edge = track.HalfWidthAt(here + reach) - 1.6f;
-            track.Sample(here + reach, Mathf.Clamp(lane, -edge, edge), out Vector3 target, out _);
+            float here = track.Project(car.transform.position, out _, out int on);
+            float reach = 10f + car.Speed * 0.5f, across = lane;
+            bool nearIt = route > 0 && track.Gap(here, track.From(route)) is > 0f and < 170f;
+            int way = track.OnBranch(route, here + reach) ? route : 0;
+            // Already on another road, because the main one moved: see it through.
+            if (way == 0 && on > 0 && track.OnBranch(on, here + reach)) way = on;
+            if (way > 0 && way == route) across = 0f; else if (nearIt) across = track.Branches[route - 1].entry;
+            float edge = track.HalfWidthAt(here + reach, way) - 1.6f;
+            track.Sample(here + reach, Mathf.Clamp(across, -edge, edge), way, out Vector3 target, out _);
             Vector3 to = target - car.transform.position;
             float error = Vector3.SignedAngle(Vector3.ProjectOnPlane(car.TravelDirection, Vector3.up),
                 Vector3.ProjectOnPlane(to, Vector3.up), Vector3.up) * Mathf.Deg2Rad;

@@ -186,6 +186,9 @@ namespace Slamway.Tests
                 Assert.LessOrEqual(on.Length, 4, "neighbouring loops only");
                 yield return null;
             }
+            // Lift off at speed with nobody about, or a takedown shot may take the wheel and keep the throttle down.
+            foreach (Racer r in race.Racers) if (!r.IsPlayer) r.gameObject.SetActive(false);
+            for (float wait = 8f; wait > 0f && (takedowns.CarDrivesItself || engine.Revs < .6f); wait -= Time.deltaTime) yield return null;
             input.throttle = 0f;
             yield return Run(1.5f);
             Report($"engine: {engine.Shifts} shifts to gear {gears + 1}, revs up to {revs:F2}, {engine.Pops} pops; others: {most} engines at once, pitch bends {low:F2} to {high:F2}");

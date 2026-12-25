@@ -69,6 +69,7 @@ namespace Slamway
                 WreckCause.Ledge => "OVER THE EDGE",
                 WreckCause.Slam => "FLATTENED",
                 WreckCause.Wreckage => "HIT BY YOUR WRECK",
+                WreckCause.Rubble => "UNDER THE CHIMNEY",
                 _ => "INTO THE WALL"
             };
             if (cause == WreckCause.Wreckage) { Show("LAST LAUGH!", how, takedown, 2f); return; }

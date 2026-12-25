@@ -65,11 +65,11 @@ namespace Slamway.EditorTools
             AssetDatabase.SaveAssets();
         }
 
-        static VolumeProfile Grade()
+        static VolumeProfile Grade(bool gritty)
         {
             const string path = "Assets/Settings/RealisticPost.asset";
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
-            if (profile) { Corners(profile); return profile; } // hand tuning is kept; delete the file to get these defaults back
+            if (profile) { Corners(profile); return gritty ? Gritty(profile) : profile; } // hand tuning is kept; delete the file to get these defaults back
             profile = ScriptableObject.CreateInstance<VolumeProfile>();
             AssetDatabase.CreateAsset(profile, path);
             T Effect<T>() where T : VolumeComponent
@@ -100,6 +100,28 @@ namespace Slamway.EditorTools
             mirror.reflectSky.Override(false);
             mirror.normalFade.Override(0f);
             Corners(profile);
+            EditorUtility.SetDirty(profile);
+            return gritty ? Gritty(profile) : profile;
+        }
+
+        /// <summary>A copy of the shared grade with harder contrast and less colour.</summary>
+        static VolumeProfile Gritty(VolumeProfile shared)
+        {
+            const string path = "Assets/Settings/GrittyPost.asset";
+            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+            if (profile) return profile;
+            AssetDatabase.SaveAssets();
+            AssetDatabase.CopyAsset(AssetDatabase.GetAssetPath(shared), path);
+            profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>(path);
+            if (profile.TryGet(out ColorAdjustments colour)) { colour.contrast.Override(11f); colour.saturation.Override(-12f); }
+            if (profile.TryGet(out Vignette edge)) edge.intensity.Override(.23f);
+            if (profile.TryGet(out Bloom bloom)) bloom.intensity.Override(.22f);
+            var tint = profile.Add<SplitToning>();
+            tint.name = "SplitToning";
+            tint.shadows.Override(new Color(.44f, .5f, .53f));
+            tint.highlights.Override(new Color(.55f, .5f, .43f));
+            tint.balance.Override(-10f);
+            AssetDatabase.AddObjectToAsset(tint, profile);
             EditorUtility.SetDirty(profile);
             return profile;
         }
@@ -136,7 +158,7 @@ namespace Slamway.EditorTools
 
             var volume = new GameObject("PostProcessing").AddComponent<Volume>();
             volume.isGlobal = true;
-            volume.sharedProfile = Grade();
+            volume.sharedProfile = Grade(w.Map.Kit);
 
             var mirror = new GameObject("LiveReflections").AddComponent<ReflectionProbe>();
             mirror.mode = ReflectionProbeMode.Realtime;
@@ -193,7 +215,9 @@ namespace Slamway.EditorTools
             var glows = new List<(Material, Color, Color)>();
             void Glow(Material m, float day, float night, Color? tint = null) => glows.Add((m, (tint ?? Color.white) * day, (tint ?? Color.white) * night));
             for (int i = 0; i < 4; i++) Glow(Surfaces.Facade(i), .02f, 2.1f);
+            if (w.Map.Kit) foreach (Material m in KitAssets.Lit()) Glow(m, .02f, 2.1f);
             for (int i = 0; i < 5; i++) Glow(Surfaces.Pastel(i), .02f, 2.1f);
+            if (w.Map.Landmarks.Length > 0) Glow(LandmarkBuilder.Trim, .02f, 2.1f);
             Glow(Surfaces.Shops, .55f, 2.6f);
             Glow(Surfaces.Signs, .5f, 2.4f);
             Glow(Surfaces.PropScreen, .1f, .55f);

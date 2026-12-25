@@ -58,7 +58,7 @@ namespace Slamway
                 bool beside = Mathf.Abs(traffic.Ahead(vehicle.Distance)) < (vehicle.Length + length) / 2f;
                 if (beside)
                 {
-                    float gap = Mathf.Max(0f, Mathf.Abs(vehicle.Offset - traffic.PlayerOffset) - (vehicle.Width + width) / 2f);
+                    float gap = Mathf.Max(0f, Mathf.Abs(traffic.Across(vehicle) - traffic.PlayerOffset) - (vehicle.Width + width) / 2f);
                     if (!vehicle.Passing) { vehicle.Passing = true; vehicle.ClosestGap = gap; }
                     else vehicle.ClosestGap = Mathf.Min(vehicle.ClosestGap, gap);
                 }

@@ -94,7 +94,7 @@ namespace Slamway
             SlowMotion.Set(tuning.slowMotion);
 
             // Stand on the road side of the wreck and a little ahead, looking back at it.
-            track.Sample(who.Distance, 0f, out _, out Quaternion road);
+            track.Sample(who.Distance, 0f, who.Route, out _, out Quaternion road);
             float inward = who.Offset >= 0f ? -1f : 1f;
             eyeOffset = road * new Vector3(inward * 6.5f, 2.8f, 9.5f);
             PlaceShot();
@@ -106,8 +106,8 @@ namespace Slamway
             Vector3 subject = victim.Car.transform.position;
             Vector3 eye = subject + eyeOffset;
             // Never below the road, even if the wreck goes over the edge.
-            float place = track.Project(new Vector3(eye.x, subject.y, eye.z), out float side), edge = track.HalfWidthAt(place) - 1f;
-            track.Sample(place, Mathf.Clamp(side, -edge, edge), out Vector3 ground, out _);
+            float place = track.Project(new Vector3(eye.x, subject.y, eye.z), out float side, out int route), edge = track.HalfWidthAt(place, route) - 1f;
+            track.Sample(place, Mathf.Clamp(side, -edge, edge), route, out Vector3 ground, out _);
             eye = new Vector3(ground.x, Mathf.Max(ground.y + 1.4f, eye.y), ground.z);
             shot.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(subject + Vector3.up * 0.5f - eye));
         }

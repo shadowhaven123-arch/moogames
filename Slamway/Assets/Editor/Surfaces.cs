@@ -248,6 +248,8 @@ namespace Slamway.EditorTools
             }
         }
         public static Material Street => Make("Street", "Street", 12f);
+        public static Material Yard => Make("YardFloor", "Concrete", 5f, "#7F7A72", .7f);
+        public static Material Corrugated => Make("Corrugated", "Metal", 2.4f, "#5F6A66", .55f);
         public static Material Paving => Make("Paving", "Paving", 4f);
         public static Material Concrete => Make("ConcreteReal", "Concrete", 4f);
         public static Material DarkConcrete => Make("ConcreteDark", "Concrete", 6f, "#8B8780");

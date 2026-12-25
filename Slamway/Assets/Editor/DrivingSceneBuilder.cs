@@ -57,23 +57,32 @@ namespace Slamway.EditorTools
             var pillars = new List<float>();
             foreach (MapDefinition.Row row in map.Pillars) for (int i = 0; i < row.Count; i++) pillars.Add(row.Start + i * row.Spacing);
             path.Pillars = pillars.ToArray();
+            var branches = new BranchLayout[map.Branches.Length];
+            for (int i = 0; i < branches.Length; i++) branches[i] = new BranchLayout(map.Branches[i], road, path.Widths);
+            path.Branches = System.Array.ConvertAll(branches, b => b.ForPath());
 
             string meshPath = "Assets/Art/Generated/" + map.Scene + ".asset";
             AssetDatabase.DeleteAsset(meshPath);
             var store = ScriptableObject.CreateInstance<MeshStore>();
             AssetDatabase.CreateAsset(store, meshPath);
             long triangles = 0;
-            var w = new World(map, road, path, holder.transform) { Store = m => { triangles += m.GetIndexCount(0) / 3; AssetDatabase.AddObjectToAsset(m, store); } };
+            var w = new World(map, road, path, holder.transform, branches) { Store = m => { triangles += m.GetIndexCount(0) / 3; AssetDatabase.AddObjectToAsset(m, store); } };
             w.BuildGround();
             var streets = new StreetBuilder(w);
             streets.Build();
             streets.StartLine(RaceBuilder.StartLine);
+            var ways = new BranchBuilder(w);
+            ways.Build();
+            new LandmarkBuilder(w).Build();
             var buildings = new BuildingBuilder(w);
             buildings.Build();
             var props = new PropBuilder(w);
             props.Build();
             Debug.Log($"[Slamway] {map.Scene}: {props.Made} street props");
+            var breakables = new BreakableBuilder(w);
+            breakables.Build();
             new PlantBuilder(w).Build();
+            if (map.Kit) new GrimeBuilder(w).Build();
             w.Batch.Finish("City", holder.transform, w.Store);
             w.Small.Finish("Detail", holder.transform, w.Store, true, LiveReflections.HiddenLayer);
             void Invisible(MeshBatch batch, string name, int layer)
@@ -99,6 +108,8 @@ namespace Slamway.EditorTools
             BuildMusic(RaceSongs);
             BuildBoostBlur(car.GetComponent<BoostEffects>());
             RaceBuilder.Build(path, car, StartDistance);
+            breakables.Connect();
+            StackBuilder.Build(w, car);
             LightBuilder.Build(w, car.transform);
 
             EditorSceneManager.SaveScene(scene, ScenePath(map));

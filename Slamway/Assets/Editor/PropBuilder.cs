@@ -75,7 +75,7 @@ namespace Slamway.EditorTools
                 string name = stop ? "BusShelter" : Pick();
                 bool kerbside = name == "ParkingMeter" || name == "FireHydrant";
                 if ((stop || kerbside || name == "CafeSet") && ((i - 4) % 10 + 12) % 10 < 5) i = w.Wrap(i + 5);
-                if (w.WalkAt(i, side) < 3f || w.Mouth(i, side, stop ? 5f : 2.5f) || w.Ledge(i, side, 8f)) continue;
+                if (w.UnderStack(w.Beside(i, side * w.WallAt(i, side)), 3f) || w.WalkAt(i, side) < 3f || w.Mouth(i, side, stop ? 5f : 2.5f) || w.Ledge(i, side, 8f)) continue;
                 if (stop) shelter = at + ShelterGap * w.Range(.8f, 1.3f);
                 Vector3 p = w.Beside(i, side * (w.WallAt(i, side) + (kerbside ? .55f : stop || name == "CafeSet" ? 1.95f : 2.5f)));
                 p.y = w.Point(i).y + .02f;

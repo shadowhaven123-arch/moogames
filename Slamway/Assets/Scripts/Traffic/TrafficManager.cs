@@ -9,6 +9,8 @@ namespace Slamway
     {
         const int RoadLayer = 6;
         const float MergeRoom = 160f, MiddleLane = 5.625f;
+        /// <summary>Added to the offset of anyone on a branch, so nothing on the main road counts them as beside it.</summary>
+        const float Elsewhere = 1000f;
 
         [SerializeField] TrafficTuning tuning;
         [SerializeField] TrackPath track;
@@ -30,12 +32,16 @@ namespace Slamway
         float lastPlayerDistance;
 
         public IReadOnlyList<TrafficVehicle> Active => active;
+        /// <summary>Metres right of the road's centre, or far away from it for anything on another road. Compares with PlayerOffset.</summary>
+        public float Across(TrafficVehicle vehicle) => vehicle.Offset + vehicle.Route * Elsewhere;
         public TrafficTuning Tuning => tuning;
 
         /// <summary>True when another racer is alongside, between two offsets across the road.</summary>
-        public bool RacerBeside(CarController self, float distance, float low, float high)
+        public bool RacerBeside(CarController self, float distance, float low, float high, int route = 0)
         {
             if (racerSpots == null) return false;
+            low += route * Elsewhere;
+            high += route * Elsewhere;
             for (int i = 0; i < racers.Length; i++)
                 if (racers[i] != self && racers[i].isActiveAndEnabled && racerSpots[i].y > low && racerSpots[i].y < high
                     && Mathf.Abs(track.Gap(distance, racerSpots[i].x)) < 7f) return true;
@@ -60,8 +66,32 @@ namespace Slamway
             Physics.IgnoreLayerCollision(TrafficVehicle.CruisingLayer, TrafficVehicle.CruisingLayer, true);
         }
 
-        void OnEnable() { if (respawner) respawner.Respawned += ClearRoom; }
-        void OnDisable() { if (respawner) respawner.Respawned -= ClearRoom; }
+        void OnEnable() { if (respawner) respawner.Respawned += ClearRoom; track.Rerouted += ClearStretch; }
+        void OnDisable() { if (respawner) respawner.Respawned -= ClearRoom; track.Rerouted -= ClearStretch; }
+
+        const float InSight = 350f;
+        int blockedRoute;
+        float blockedFrom, blockedTo;
+
+        /// <summary>The road has moved out from under anything cruising along the old way. What the player can see drives on along it, the rest goes.</summary>
+        void ClearStretch(int route)
+        {
+            for (int i = active.Count - 1; i >= 0; i--)
+            {
+                if (active[i].Wrecked || !track.OnBranch(route, active[i].Distance)) continue;
+                if (Mathf.Abs(Ahead(active[i].Distance)) < InSight) active[i].StayOn(route); else Recycle(i);
+            }
+        }
+
+        /// <summary>Something lies across a route between two lap distances. Traffic stops short of it.</summary>
+        public void Block(int route, float from, float to) { blockedRoute = route; blockedFrom = from; blockedTo = to; }
+
+        public void Remove(TrafficVehicle vehicle)
+        {
+            int i = active.IndexOf(vehicle);
+            if (i >= 0) Recycle(i);
+        }
+
         void Start() => Refill();
 
         /// <summary>Removes all traffic.</summary>
@@ -116,8 +146,8 @@ namespace Slamway
             racerSpots ??= new Vector2[racers.Length];
             for (int i = 0; i < racers.Length; i++)
             {
-                racerSpots[i].x = track.Project(racers[i].Body.position, out float side);
-                racerSpots[i].y = side;
+                racerSpots[i].x = track.Project(racers[i].Body.position, out float side, out int route);
+                racerSpots[i].y = side + route * Elsewhere;
             }
             // A jump means the player was moved, so the old traffic is in the wrong place.
             float jump = Mathf.Abs(Mathf.Repeat(PlayerDistance - lastPlayerDistance + track.Length / 2f, track.Length) - track.Length / 2f);
@@ -145,15 +175,15 @@ namespace Slamway
 
         bool FellOff(TrafficVehicle vehicle)
         {
-            track.Sample(vehicle.Distance, 0f, out Vector3 road, out _);
+            track.Sample(vehicle.Distance, 0f, vehicle.Route, out Vector3 road, out _);
             return vehicle.transform.position.y < road.y - 20f;
         }
 
         void LocatePlayer()
         {
-            PlayerDistance = track.Project(player.Body.position, out float offset);
-            PlayerOffset = offset;
-            track.Sample(PlayerDistance, 0f, out _, out Quaternion facing);
+            PlayerDistance = track.Project(player.Body.position, out float offset, out int route);
+            PlayerOffset = offset + route * Elsewhere;
+            track.Sample(PlayerDistance, 0f, route, out _, out Quaternion facing);
             PlayerGoingForward = Vector3.Dot(facing * Vector3.forward, player.TravelDirection) > 0f;
         }
 
@@ -164,7 +194,7 @@ namespace Slamway
             bool merging = track.MergesWithin(self.Distance, self.Direction, MergeRoom);
             void Consider(float distance, float offset, float width, float length, float speed)
             {
-                if (Mathf.Abs(offset - self.Offset) > (width + self.Width) / 2f + 0.2f) return;
+                if (Mathf.Abs(offset - Across(self)) > (width + self.Width) / 2f + 0.2f) return;
                 float gap = Mathf.Repeat((distance - self.Distance) * self.Direction, track.Length);
                 gap -= (length + self.Length) / 2f + 5f;
                 if (gap < room && gap > -self.Length) { room = gap; leaderSpeed = Mathf.Max(0f, speed); }
@@ -180,12 +210,17 @@ namespace Slamway
                     if (lead > 0f && gap < room) { room = gap; leaderSpeed = Mathf.Max(0f, gap < 0f ? other.Speed + gap : other.Speed); }
                     continue;
                 }
-                Consider(other.Distance, other.Offset, other.Width, other.Length, other.Wrecked ? 0f : other.Speed);
+                Consider(other.Distance, Across(other), other.Width, other.Length, other.Wrecked ? 0f : other.Speed);
             }
             // They brake for a slow player ahead, but never dodge or stop for one charging at them.
             if (self.Direction > 0)
                 for (int i = 0; i < racers.Length; i++)
                     if (racers[i].isActiveAndEnabled) Consider(racerSpots[i].x, racerSpots[i].y, 2f, 4.5f, racers[i].ForwardSpeed);
+            if (blockedRoute > 0 && self.Route == blockedRoute)
+            {
+                float gap = track.Gap(self.Distance, self.Direction > 0 ? blockedFrom : blockedTo) * self.Direction - self.Length / 2f - 4f;
+                if (gap > -4f && gap < room) { room = gap; leaderSpeed = 0f; }
+            }
             if (room > 200f) return float.MaxValue;
             return Mathf.Sqrt(leaderSpeed * leaderSpeed + 2f * tuning.braking * 0.7f * Mathf.Max(0f, room));
         }
